@@ -1,0 +1,892 @@
+/**
+ * 3D Engineering Graphics Class (GMEST103 — 2024 Scheme)
+ * Synchronized Three.js 3D Viewport + BIS SP:46 2D SVG Drafting Engine
+ * Five-stage lesson flow: Explore · Watch · Draw · Try · Check
+ */
+
+import curriculum from './data/lessons.json';
+import { buildIsoModel, type IsoParams, type IsoShapeKind } from './math/isometric.ts';
+import { buildLineModel, buildPointModel, type LineParams, type PointParams } from './math/pointsLines.ts';
+import { formatDeg, formatMm } from './math/projection.ts';
+import { buildSectionModel, type SectionParams } from './math/sections.ts';
+import { buildSolid, type SolidKind, type SolidParams } from './math/solids.ts';
+import { renderIsoSvg, renderLineSvg, renderPointSvg, renderSectionSvg } from './svg/moduleRenderers.ts';
+import { renderSolidSvg } from './svg/orthoRenderer.ts';
+import { GraphicsViewport } from './three/scene.ts';
+import './styles.css';
+
+type LessonMode = 'point' | 'line' | 'solid' | 'section' | 'development' | 'isometric';
+type Stage = 'explore' | 'watch' | 'draw' | 'try' | 'check';
+type MobileTab = '3d' | '2d' | 'controls';
+
+interface LessonStep {
+  title: string;
+  reason: string;
+}
+
+interface LessonDef {
+  id: string;
+  module: string;
+  moduleTitle: string;
+  title: string;
+  mode: LessonMode;
+  summary: string;
+  defaults: Record<string, unknown>;
+  steps: LessonStep[];
+  challenge: {
+    prompt: string;
+    check: Record<string, unknown>;
+    hints: string[];
+  };
+  mistakes: string[];
+  examTip: string;
+}
+
+const LESSONS = curriculum.lessons as LessonDef[];
+
+const state = {
+  lessonId: 'm2-solids',
+  stage: 'explore' as Stage,
+  mobileTab: '3d' as MobileTab,
+  // Display flags
+  showGrid: true,
+  showHidden: true,
+  showDimensions: true,
+  showProjectors: true,
+  showLabels: true,
+  showProfileView: false,
+  showMistake: false,
+  // Watch animation
+  unfoldProgress: 0,
+  cutLiftOffset: 0,
+  // Draw walkthrough
+  drawStep: 1,
+  autoPlayTimer: null as number | null,
+  // Try stage
+  hintsRevealed: 0,
+  tryStatus: '' as '' | 'pass' | 'retry',
+  tryFeedback: '',
+  // Module parameters
+  point: { label: 'P', x: 0, y: 24, z: 32 } as PointParams,
+  line: { trueLength: 65, thetaDeg: 30, phiDeg: 40, hA: 12, dA: 15, startX: -25 } as LineParams,
+  solid: {
+    kind: 'pyramid',
+    sides: 5,
+    rectangular: false,
+    baseSize: 28,
+    baseWidth: 20,
+    height: 56,
+    baseAngleDeg: 0,
+    tiltDeg: 35,
+    turnDeg: 25,
+    elevationZ: 0,
+    distanceY: 28,
+  } as SolidParams,
+  section: {
+    kind: 'pyramid',
+    sides: 6,
+    baseSize: 28,
+    height: 62,
+    baseAngleDeg: 0,
+    cutHeight: 30,
+    cutAngleDeg: 35,
+    distanceY: 28,
+  } as SectionParams,
+  iso: {
+    shape: 'prism-sphere',
+    useIsoScale: true,
+    size: 46,
+    height: 58,
+  } as IsoParams,
+};
+
+function currentLesson(): LessonDef {
+  return LESSONS.find((l) => l.id === state.lessonId) ?? LESSONS[0];
+}
+
+// Mount skeleton HTML
+const appEl = document.querySelector<HTMLDivElement>('#app')!;
+appEl.innerHTML = `
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">3D</div>
+      <div class="brand-text">
+        <span class="brand-title">Engineering Graphics Class</span>
+        <span class="brand-sub">${curriculum.syllabus.code} · ${curriculum.syllabus.scheme} · First-Angle</span>
+      </div>
+    </div>
+    <nav class="lesson-select-row" id="lessonNav" aria-label="Lessons"></nav>
+  </header>
+
+  <div class="stage-bar">
+    <div class="stage-pills" id="stagePills" role="tablist" aria-label="Lesson stages">
+      <button class="stage-pill" data-stage="explore">1. Explore</button>
+      <button class="stage-pill" data-stage="watch">2. Watch</button>
+      <button class="stage-pill" data-stage="draw">3. Draw</button>
+      <button class="stage-pill" data-stage="try">4. Try</button>
+      <button class="stage-pill" data-stage="check">5. Check</button>
+    </div>
+    <div class="stage-summary" id="stageSummary"></div>
+  </div>
+
+  <div class="mobile-tabs" id="mobileTabs">
+    <button class="mobile-tab" data-tab="3d">3D Model</button>
+    <button class="mobile-tab" data-tab="2d">2D Drawing</button>
+    <button class="mobile-tab" data-tab="controls">Controls</button>
+  </div>
+
+  <main class="workspace">
+    <aside class="panel" id="controlsPanel">
+      <div class="panel-head">
+        <span class="panel-title"><span class="dot amber"></span><span id="controlsTitle">Parameters</span></span>
+        <button class="mini-btn" id="resetBtn">Reset</button>
+      </div>
+      <div class="sidebar-body" id="sidebarBody"></div>
+    </aside>
+
+    <section class="panel" id="panel3d">
+      <div class="panel-head">
+        <span class="panel-title"><span class="dot blue"></span>3D Model & Planes</span>
+        <div class="chip-group">
+          <button class="mini-btn" data-cam="iso">Iso</button>
+          <button class="mini-btn" data-cam="front">Front</button>
+          <button class="mini-btn" data-cam="top">Top</button>
+          <button class="mini-btn" data-cam="side">Side</button>
+          <button class="mini-btn" data-cam="sheet">Sheet</button>
+        </div>
+      </div>
+      <div class="viewport-wrap" id="threeContainer">
+        <div class="viewport-overlay" id="viewportOverlay">
+          <div class="unfold-dock" id="unfoldDock">
+            <button class="mini-btn primary" id="playUnfoldBtn">▶ Unfold</button>
+            <label for="unfoldSlider">HP</label>
+            <input type="range" id="unfoldSlider" min="0" max="100" value="0" />
+            <span class="control-val" id="unfoldVal">0%</span>
+          </div>
+          <span class="hint-badge">Drag to orbit · Scroll to zoom</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel2d">
+      <div class="panel-head">
+        <span class="panel-title"><span class="dot teal"></span>2D SVG Sheet (BIS)</span>
+        <div class="chip-group">
+          <button class="mini-btn" id="btnGrid">Grid</button>
+          <button class="mini-btn" id="btnHidden">Hidden</button>
+          <button class="mini-btn" id="btnDims">Dims</button>
+          <button class="mini-btn" id="btnProj">Proj</button>
+          <button class="mini-btn" id="btnProfile">LSV</button>
+          <button class="mini-btn danger" id="btnMistake">Mistake</button>
+          <button class="mini-btn" id="btnExport">SVG ↓</button>
+        </div>
+      </div>
+      <div class="sheet-wrap" id="svgContainer"></div>
+      <div class="step-strip" id="stepStrip"></div>
+      <div class="legend-row">
+        <span class="legend-item"><span class="swatch"></span>Visible</span>
+        <span class="legend-item"><span class="swatch hidden"></span>Hidden</span>
+        <span class="legend-item"><span class="swatch axis"></span>Axis</span>
+        <span class="legend-item"><span class="swatch proj"></span>Projector</span>
+        <span class="legend-item"><span class="swatch cut"></span>Cut / Mistake</span>
+      </div>
+    </section>
+  </main>
+`;
+
+const lessonNavEl = document.getElementById('lessonNav')!;
+const stagePillsEl = document.getElementById('stagePills')!;
+const stageSummaryEl = document.getElementById('stageSummary')!;
+const mobileTabsEl = document.getElementById('mobileTabs')!;
+const sidebarBodyEl = document.getElementById('sidebarBody')!;
+const controlsTitleEl = document.getElementById('controlsTitle')!;
+const svgContainerEl = document.getElementById('svgContainer')!;
+const stepStripEl = document.getElementById('stepStrip')!;
+const unfoldSlider = document.getElementById('unfoldSlider') as HTMLInputElement;
+const unfoldVal = document.getElementById('unfoldVal')!;
+const playUnfoldBtn = document.getElementById('playUnfoldBtn') as HTMLButtonElement;
+const unfoldDock = document.getElementById('unfoldDock')!;
+
+const viewport = new GraphicsViewport(document.getElementById('threeContainer')!, (p) => {
+  state.unfoldProgress = p;
+  unfoldSlider.value = String(Math.round(p * 100));
+  unfoldVal.textContent = `${Math.round(p * 100)}%`;
+  playUnfoldBtn.textContent = p >= 0.98 ? '↺ Fold 3D' : '▶ Unfold';
+});
+
+function stopAutoPlay(): void {
+  if (state.autoPlayTimer !== null) {
+    window.clearInterval(state.autoPlayTimer);
+    state.autoPlayTimer = null;
+  }
+}
+
+function selectLesson(id: string): void {
+  stopAutoPlay();
+  state.lessonId = id;
+  state.drawStep = 1;
+  state.hintsRevealed = 0;
+  state.tryStatus = '';
+  state.tryFeedback = '';
+  state.showMistake = state.stage === 'check';
+
+  const lesson = currentLesson();
+  if (lesson.mode === 'point') Object.assign(state.point, lesson.defaults);
+  else if (lesson.mode === 'line') Object.assign(state.line, lesson.defaults);
+  else if (lesson.mode === 'solid') Object.assign(state.solid, lesson.defaults);
+  else if (lesson.mode === 'section' || lesson.mode === 'development') Object.assign(state.section, lesson.defaults);
+  else if (lesson.mode === 'isometric') Object.assign(state.iso, lesson.defaults);
+
+  if (lesson.mode === 'isometric') {
+    viewport.setCameraPreset('iso');
+  } else {
+    viewport.showOrthoPlanes();
+    viewport.setUnfoldProgress(state.stage === 'watch' ? 0 : 0);
+    viewport.setCameraPreset('iso');
+  }
+  renderAll();
+}
+
+function selectStage(stage: Stage): void {
+  stopAutoPlay();
+  state.stage = stage;
+  state.showMistake = stage === 'check';
+
+  const lesson = currentLesson();
+  if (stage === 'watch' && lesson.mode !== 'isometric') {
+    viewport.setUnfoldProgress(0);
+    viewport.animateUnfoldTo(1, 2800);
+    if (window.innerWidth <= 960) state.mobileTab = '3d';
+  } else if (stage === 'draw') {
+    state.drawStep = 1;
+    if (window.innerWidth <= 960) state.mobileTab = '2d';
+  } else if (stage === 'try') {
+    if (window.innerWidth <= 960) state.mobileTab = 'controls';
+  } else if (stage === 'check') {
+    if (window.innerWidth <= 960) state.mobileTab = '2d';
+  }
+  renderAll();
+}
+
+function applyToolbarState(): void {
+  document.getElementById('btnGrid')!.classList.toggle('active', state.showGrid);
+  document.getElementById('btnHidden')!.classList.toggle('active', state.showHidden);
+  document.getElementById('btnDims')!.classList.toggle('active', state.showDimensions);
+  document.getElementById('btnProj')!.classList.toggle('active', state.showProjectors);
+  document.getElementById('btnProfile')!.classList.toggle('active', state.showProfileView);
+  document.getElementById('btnMistake')!.classList.toggle('active', state.showMistake);
+
+  const lesson = currentLesson();
+  unfoldDock.style.display = lesson.mode === 'isometric' ? 'none' : 'flex';
+
+  // Toggle profile / hidden buttons appropriately
+  const isSolid = lesson.mode === 'solid';
+  (document.getElementById('btnProfile') as HTMLButtonElement).style.display = isSolid ? '' : 'none';
+  (document.getElementById('btnProj') as HTMLButtonElement).style.display = isSolid ? '' : 'none';
+  (document.getElementById('btnHidden') as HTMLButtonElement).style.display = isSolid ? '' : 'none';
+
+  // Mobile visibility
+  document.getElementById('panel3d')!.classList.toggle('mobile-show', state.mobileTab === '3d');
+  document.getElementById('panel2d')!.classList.toggle('mobile-show', state.mobileTab === '2d');
+  document.getElementById('controlsPanel')!.classList.toggle('mobile-show', state.mobileTab === 'controls');
+  mobileTabsEl.querySelectorAll('.mobile-tab').forEach((btn) => {
+    btn.classList.toggle('active', (btn as HTMLElement).dataset.tab === state.mobileTab);
+  });
+}
+
+function renderTopChrome(): void {
+  lessonNavEl.innerHTML = LESSONS.map(
+    (l) => `<button class="lesson-chip ${l.id === state.lessonId ? 'active' : ''}" data-lesson="${l.id}">
+      <span class="mod-tag">${l.module.replace('Module ', 'M')}</span>${l.title.split('(')[0].trim()}
+    </button>`,
+  ).join('');
+  lessonNavEl.querySelectorAll('.lesson-chip').forEach((btn) => {
+    btn.addEventListener('click', () => selectLesson((btn as HTMLElement).dataset.lesson!));
+  });
+
+  stagePillsEl.querySelectorAll('.stage-pill').forEach((btn) => {
+    btn.classList.toggle('active', (btn as HTMLElement).dataset.stage === state.stage);
+  });
+  stageSummaryEl.textContent = currentLesson().summary;
+}
+
+function renderVisuals(): void {
+  const lesson = currentLesson();
+  const activeStep = state.stage === 'draw' ? state.drawStep : 0;
+  let svg = '';
+
+  if (lesson.mode === 'point') {
+    const model = buildPointModel(state.point);
+    viewport.showOrthoPlanes();
+    viewport.renderPoint(model);
+    svg = renderPointSvg(model, {
+      showGrid: state.showGrid,
+      showDimensions: state.showDimensions,
+      showMistake: state.showMistake,
+      step: activeStep,
+    });
+  } else if (lesson.mode === 'line') {
+    const model = buildLineModel(state.line);
+    viewport.showOrthoPlanes();
+    viewport.renderLine(model);
+    svg = renderLineSvg(model, {
+      showGrid: state.showGrid,
+      showDimensions: state.showDimensions,
+      showMistake: state.showMistake,
+      step: activeStep,
+    });
+  } else if (lesson.mode === 'solid') {
+    const model = buildSolid(state.solid);
+    viewport.showOrthoPlanes();
+    viewport.renderSolid(model, state.showProfileView);
+    svg = renderSolidSvg(model, {
+      showGrid: state.showGrid,
+      showHidden: state.showHidden,
+      showDimensions: state.showDimensions,
+      showProjectors: state.showProjectors,
+      showLabels: state.showLabels,
+      showProfileView: state.showProfileView,
+      showMistake: state.showMistake,
+      step: activeStep,
+    });
+  } else if (lesson.mode === 'section' || lesson.mode === 'development') {
+    const model = buildSectionModel(state.section);
+    viewport.showOrthoPlanes();
+    viewport.renderSection(model);
+    viewport.setCutLift(state.cutLiftOffset);
+    svg = renderSectionSvg(
+      model,
+      {
+        showGrid: state.showGrid,
+        showDimensions: state.showDimensions,
+        showMistake: state.showMistake,
+        step: activeStep,
+      },
+      lesson.mode === 'development' ? 'development' : 'section',
+    );
+  } else {
+    const model = buildIsoModel(state.iso);
+    viewport.renderIsometric(model);
+    svg = renderIsoSvg(model, {
+      showGrid: state.showGrid,
+      showDimensions: state.showDimensions,
+      showMistake: state.showMistake,
+      step: activeStep,
+    });
+  }
+
+  svgContainerEl.innerHTML = svg;
+  renderStepStrip();
+}
+
+function renderStepStrip(): void {
+  const lesson = currentLesson();
+  if (state.stage !== 'draw') {
+    stepStripEl.style.display = 'none';
+    return;
+  }
+  stepStripEl.style.display = 'flex';
+  const total = lesson.steps.length;
+  const idx = Math.max(1, Math.min(total, state.drawStep));
+  const cur = lesson.steps[idx - 1];
+
+  stepStripEl.innerHTML = `
+    <div class="step-info">
+      <div class="step-title">Step ${idx}/${total}: ${cur.title}</div>
+      <div class="step-reason">${cur.reason}</div>
+    </div>
+    <div class="step-controls">
+      <button class="mini-btn" id="stepPrev" ${idx <= 1 ? 'disabled' : ''}>← Prev</button>
+      <button class="mini-btn primary" id="stepAuto">${state.autoPlayTimer ? '⏸ Pause' : '▶ Auto'}</button>
+      <button class="mini-btn" id="stepNext" ${idx >= total ? 'disabled' : ''}>Next →</button>
+    </div>
+  `;
+
+  document.getElementById('stepPrev')?.addEventListener('click', () => {
+    stopAutoPlay();
+    state.drawStep = Math.max(1, state.drawStep - 1);
+    renderVisuals();
+  });
+  document.getElementById('stepNext')?.addEventListener('click', () => {
+    stopAutoPlay();
+    state.drawStep = Math.min(total, state.drawStep + 1);
+    renderVisuals();
+  });
+  document.getElementById('stepAuto')?.addEventListener('click', () => {
+    if (state.autoPlayTimer) {
+      stopAutoPlay();
+      renderStepStrip();
+      return;
+    }
+    if (state.drawStep >= total) state.drawStep = 1;
+    renderVisuals();
+    state.autoPlayTimer = window.setInterval(() => {
+      if (state.drawStep >= total) {
+        stopAutoPlay();
+        renderStepStrip();
+        return;
+      }
+      state.drawStep++;
+      renderVisuals();
+    }, 2100);
+    renderStepStrip();
+  });
+}
+
+function sliderHtml(id: string, label: string, min: number, max: number, step: number, value: number, unit = ''): string {
+  return `
+    <div class="control-row">
+      <div class="control-label">
+        <span>${label}</span>
+        <span class="control-val" id="${id}-val">${value}${unit}</span>
+      </div>
+      <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}" />
+    </div>
+  `;
+}
+
+function bindSlider(id: string, unit: string, onChange: (val: number) => void): void {
+  const input = document.getElementById(id) as HTMLInputElement | null;
+  const valEl = document.getElementById(`${id}-val`);
+  if (!input) return;
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    if (valEl) valEl.textContent = `${v}${unit}`;
+    onChange(v);
+    renderVisuals();
+  });
+}
+
+function checkChallenge(): void {
+  const c = currentLesson().challenge.check;
+  const tol = Number(c.tolerance ?? 3);
+  let ok = false;
+  let msg = '';
+
+  if (c.type === 'point') {
+    ok = Math.abs(state.point.y - Number(c.y)) <= tol && Math.abs(state.point.z - Number(c.z)) <= tol;
+    msg = ok
+      ? `Correct! Point is at (${state.point.y} mm, ${state.point.z} mm) in the 3rd Quadrant.`
+      : `Not quite yet: currently y=${state.point.y} mm, z=${state.point.z} mm. Check the hints below.`;
+  } else if (c.type === 'line') {
+    ok =
+      Math.abs(state.line.trueLength - Number(c.trueLength)) <= tol &&
+      Math.abs(state.line.thetaDeg - Number(c.thetaDeg)) <= tol &&
+      Math.abs(state.line.phiDeg - Number(c.phiDeg)) <= tol;
+    msg = ok
+      ? 'Spot on! True Length, θ, and φ all match — compare FVL and TVL against TL.'
+      : `Adjust to match TL=${c.trueLength} mm, θ=${c.thetaDeg}°, φ=${c.phiDeg}°.`;
+  } else if (c.type === 'solid') {
+    ok =
+      state.solid.kind === c.kind &&
+      state.solid.sides === Number(c.sides) &&
+      Math.abs(state.solid.tiltDeg - Number(c.tiltDeg)) <= tol;
+    msg = ok
+      ? 'Exact match! Notice how the hexagonal base foreshortens in TV while hidden back edges turn dashed.'
+      : `Target: ${c.kind} with ${c.sides} sides tilted at ${c.tiltDeg}°.`;
+  } else if (c.type === 'section') {
+    ok =
+      state.section.kind === c.kind &&
+      Math.abs(state.section.cutAngleDeg - Number(c.cutAngleDeg)) <= tol &&
+      Math.abs(state.section.cutHeight - Number(c.cutHeight)) <= tol;
+    msg = ok
+      ? 'Awesome! That elliptical section is a classic GMEST103 Module 3 question.'
+      : `Target: ${c.kind}, cut angle ${c.cutAngleDeg}°, height ${c.cutHeight} mm.`;
+  } else if (c.type === 'development') {
+    ok = state.section.kind === c.kind && state.section.sides === Number(c.sides);
+    msg = ok
+      ? 'Correct! Notice how the development switches automatically to the Radial-Line Method.'
+      : `Target: ${c.kind} with ${c.sides} sides.`;
+  } else if (c.type === 'isometric') {
+    ok = state.iso.shape === c.shape && state.iso.useIsoScale === Boolean(c.useIsoScale);
+    msg = ok
+      ? 'Correct! Notice the prism shrinks by 0.8165 while the sphere keeps its TRUE radius R.'
+      : 'Select "Prism + Sphere" and enable Isometric Projection (×0.8165).';
+  }
+
+  state.tryStatus = ok ? 'pass' : 'retry';
+  state.tryFeedback = msg;
+  renderSidebar();
+}
+
+function renderSidebar(): void {
+  const lesson = currentLesson();
+  controlsTitleEl.textContent = `${lesson.module} · Controls`;
+
+  const parts: string[] = [];
+
+  // Stage-specific top callout card
+  if (state.stage === 'watch') {
+    parts.push(`
+      <div class="section-card blue">
+        <div class="card-heading">Watch: Unfold Reference Planes</div>
+        <p class="note-p">Press <b>Unfold</b> on the 3D viewport to shoot perpendicular projectors onto VP & HP, then hinge HP downward 90° around the XY line to match the 2D drawing sheet.</p>
+        <div class="chip-group">
+          <button class="mini-btn primary" id="sbUnfoldBtn">▶ Play Unfold</button>
+          <button class="mini-btn" id="sbSheetBtn">Face Flat Sheet</button>
+        </div>
+      </div>
+    `);
+  } else if (state.stage === 'draw') {
+    parts.push(`
+      <div class="section-card blue">
+        <div class="card-heading">Draw: Step-by-Step Guide</div>
+        <p class="note-p">Use <b>Prev / Next / Auto</b> below the 2D SVG sheet to construct the drawing one stage at a time. Current step is highlighted in blueprint blue.</p>
+        <div class="chip-group">
+          ${lesson.steps.map((_, i) => `<button class="mini-btn ${state.drawStep === i + 1 ? 'active' : ''}" data-stepjump="${i + 1}">${i + 1}</button>`).join('')}
+        </div>
+      </div>
+    `);
+  } else if (state.stage === 'try') {
+    parts.push(`
+      <div class="section-card ${state.tryStatus === 'pass' ? 'green' : 'amber'}">
+        <div class="card-heading">Try: Guided Challenge</div>
+        <p class="note-p"><b>Task:</b> ${lesson.challenge.prompt}</p>
+        <div class="chip-group">
+          <button class="mini-btn primary" id="checkChallengeBtn">Check Answer</button>
+          <button class="mini-btn" id="hintBtn" ${state.hintsRevealed >= lesson.challenge.hints.length ? 'disabled' : ''}>
+            Hint (${state.hintsRevealed}/${lesson.challenge.hints.length})
+          </button>
+        </div>
+        ${state.tryFeedback ? `<p class="note-p" style="font-weight:600;color:${state.tryStatus === 'pass' ? '#166534' : '#9a3412'}">${state.tryFeedback}</p>` : ''}
+        ${state.hintsRevealed > 0 ? `<ul class="hint-list">${lesson.challenge.hints.slice(0, state.hintsRevealed).map((h) => `<li>${h}</li>`).join('')}</ul>` : ''}
+      </div>
+    `);
+  } else if (state.stage === 'check') {
+    parts.push(`
+      <div class="section-card red">
+        <div class="card-heading">Check: Common Mistakes</div>
+        <ul class="mistake-list">${lesson.mistakes.map((m) => `<li>${m}</li>`).join('')}</ul>
+        <button class="mini-btn danger ${state.showMistake ? 'active' : ''}" id="sbMistakeToggle">
+          ${state.showMistake ? 'Hide Red Mistake Overlay' : 'Show Red Mistake Overlay'}
+        </button>
+      </div>
+      <div class="section-card teal">
+        <div class="card-heading">GMEST103 Exam Tip</div>
+        <p class="note-p">${lesson.examTip}</p>
+      </div>
+    `);
+  }
+
+  // Shape / parameter controls per module
+  if (lesson.mode === 'point') {
+    const pm = buildPointModel(state.point);
+    parts.push(`
+      <div class="section-card">
+        <div class="card-heading">Point Position</div>
+        ${sliderHtml('ptY', 'Distance from VP (+front / −behind)', -35, 35, 1, state.point.y, ' mm')}
+        ${sliderHtml('ptZ', 'Height from HP (+above / −below)', -35, 35, 1, state.point.z, ' mm')}
+        <div class="chip-group">
+          <button class="mini-btn" data-quad="1">1st Q</button>
+          <button class="mini-btn" data-quad="2">2nd Q</button>
+          <button class="mini-btn" data-quad="3">3rd Q</button>
+          <button class="mini-btn" data-quad="4">4th Q</button>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-k">Quadrant</div><div class="stat-v">${pm.quadrant.replace(' Quadrant', '')}</div></div>
+          <div class="stat-box"><div class="stat-k">FV / TV</div><div class="stat-v">${pm.fv.v >= 0 ? '↑' : '↓'} / ${pm.tv.v >= 0 ? '↑' : '↓'}</div></div>
+        </div>
+      </div>
+    `);
+  } else if (lesson.mode === 'line') {
+    const lm = buildLineModel(state.line);
+    parts.push(`
+      <div class="section-card">
+        <div class="card-heading">Line Parameters</div>
+        ${sliderHtml('lnTL', 'True Length (TL)', 30, 80, 1, state.line.trueLength, ' mm')}
+        ${sliderHtml('lnTheta', 'True Angle to HP (θ)', 0, 75, 1, state.line.thetaDeg, '°')}
+        ${sliderHtml('lnPhi', 'True Angle to VP (φ)', 0, Math.max(0, 90 - state.line.thetaDeg), 1, lm.effectivePhiDeg, '°')}
+        ${sliderHtml('lnHA', 'End A above HP', 0, 32, 1, state.line.hA, ' mm')}
+        ${sliderHtml('lnDA', 'End A in front of VP', 0, 32, 1, state.line.dA, ' mm')}
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-k">FVL (a'b')</div><div class="stat-v">${formatMm(lm.fvl)} mm</div></div>
+          <div class="stat-box"><div class="stat-k">TVL (ab)</div><div class="stat-v">${formatMm(lm.tvl)} mm</div></div>
+          <div class="stat-box"><div class="stat-k">Apparent α</div><div class="stat-v">${formatDeg(lm.alphaDeg)}</div></div>
+          <div class="stat-box"><div class="stat-k">Apparent β</div><div class="stat-v">${formatDeg(lm.betaDeg)}</div></div>
+        </div>
+        ${lm.sumClamped ? `<p class="note-p" style="color:#b45309;font-size:11px">Note: θ + φ clamped to 90° (physical geometric limit).</p>` : ''}
+      </div>
+    `);
+  } else if (lesson.mode === 'solid') {
+    const sm = buildSolid(state.solid);
+    const isCurved = state.solid.kind === 'cylinder' || state.solid.kind === 'cone';
+    parts.push(`
+      <div class="section-card">
+        <div class="card-heading">Solid Geometry</div>
+        <div class="segmented cols-4">
+          ${(['prism', 'pyramid', 'cylinder', 'cone'] as SolidKind[]).map((k) => `<button class="seg-btn ${state.solid.kind === k ? 'active' : ''}" data-solidkind="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}
+        </div>
+        ${!isCurved ? sliderHtml('solSides', 'Base Sides', 3, 6, 1, state.solid.sides, '') : ''}
+        ${!isCurved && state.solid.sides === 4 ? `<label class="toggle-row"><input type="checkbox" id="solRect" ${state.solid.rectangular ? 'checked' : ''} /> Rectangular base (width 20 mm)</label>` : ''}
+        ${sliderHtml('solSize', isCurved ? 'Diameter (Ø)' : 'Base Edge Size', 18, 44, 1, state.solid.baseSize, ' mm')}
+        ${sliderHtml('solHeight', 'Axis Height', 28, 76, 1, state.solid.height, ' mm')}
+      </div>
+      <div class="section-card">
+        <div class="card-heading">Inclinations & Orientation</div>
+        ${sliderHtml('solBaseAng', 'Base Rotation in HP', 0, 90, 1, state.solid.baseAngleDeg, '°')}
+        ${sliderHtml('solTilt', 'Tilt from Vertical (90° − θ)', 0, 90, 1, state.solid.tiltDeg, '°')}
+        ${sliderHtml('solTurn', 'Turn about Vertical (to VP)', 0, 80, 1, state.solid.turnDeg, '°')}
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-k">Axis ∠HP (θ)</div><div class="stat-v">${formatDeg(sm.axisAngleHP)}</div></div>
+          <div class="stat-box"><div class="stat-k">True ∠VP (φ)</div><div class="stat-v">${formatDeg(sm.axisTrueVP)}</div></div>
+        </div>
+      </div>
+      <div class="section-card">
+        <div class="card-heading">Drafting Layers</div>
+        <div class="toggle-grid">
+          <label class="toggle-row"><input type="checkbox" id="chkHidden" ${state.showHidden ? 'checked' : ''}/> Hidden lines</label>
+          <label class="toggle-row"><input type="checkbox" id="chkDims" ${state.showDimensions ? 'checked' : ''}/> Dimensions</label>
+          <label class="toggle-row"><input type="checkbox" id="chkProj" ${state.showProjectors ? 'checked' : ''}/> Projectors</label>
+          <label class="toggle-row"><input type="checkbox" id="chkLabels" ${state.showLabels ? 'checked' : ''}/> Labels</label>
+          <label class="toggle-row"><input type="checkbox" id="chkProfile" ${state.showProfileView ? 'checked' : ''}/> Side View (PP)</label>
+          <label class="toggle-row"><input type="checkbox" id="chkGrid" ${state.showGrid ? 'checked' : ''}/> Grid paper</label>
+        </div>
+      </div>
+    `);
+  } else if (lesson.mode === 'section' || lesson.mode === 'development') {
+    const isCurved = state.section.kind === 'cylinder' || state.section.kind === 'cone';
+    const secM = buildSectionModel(state.section);
+    parts.push(`
+      <div class="section-card">
+        <div class="card-heading">Cut Solid Settings</div>
+        <div class="segmented cols-4">
+          ${(['prism', 'pyramid', 'cylinder', 'cone'] as SolidKind[]).map((k) => `<button class="seg-btn ${state.section.kind === k ? 'active' : ''}" data-seckind="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}
+        </div>
+        ${!isCurved ? sliderHtml('secSides', 'Base Sides', 3, 6, 1, state.section.sides, '') : ''}
+        ${sliderHtml('secSize', isCurved ? 'Diameter (Ø)' : 'Base Edge', 20, 44, 1, state.section.baseSize, ' mm')}
+        ${sliderHtml('secHeight', 'Axis Height', 40, 76, 1, state.section.height, ' mm')}
+        ${sliderHtml('secCutH', 'Cut Plane Height (h)', 12, Math.max(20, state.section.height - 8), 1, state.section.cutHeight, ' mm')}
+        ${sliderHtml('secCutAng', 'Cutting Plane Angle (θ)', 0, 60, 1, state.section.cutAngleDeg, '°')}
+        ${sliderHtml('secLift', 'Lift Removed Top (3D)', 0, 40, 1, state.cutLiftOffset, ' mm')}
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-k">Method</div><div class="stat-v">${secM.devMethod === 'parallel' ? 'Parallel-Line' : 'Radial-Line'}</div></div>
+          <div class="stat-box"><div class="stat-k">True Cut L×W</div><div class="stat-v">${formatMm(secM.trueShapeLength)}×${formatMm(secM.trueShapeWidth)}</div></div>
+        </div>
+      </div>
+    `);
+  } else {
+    const isoOpts: { id: IsoShapeKind; label: string }[] = [
+      { id: 'cube', label: 'Cube' },
+      { id: 'prism-square', label: 'Square Prism' },
+      { id: 'pyramid-square', label: 'Square Pyramid' },
+      { id: 'cylinder', label: 'Cylinder' },
+      { id: 'cone', label: 'Cone' },
+      { id: 'sphere', label: 'Sphere' },
+      { id: 'hemisphere', label: 'Hemisphere' },
+      { id: 'prism-sphere', label: 'Prism + Sphere' },
+      { id: 'prism-cylinder', label: 'Prism + Cylinder' },
+    ];
+    const im = buildIsoModel(state.iso);
+    parts.push(`
+      <div class="section-card">
+        <div class="card-heading">Isometric Solid</div>
+        <select id="isoShapeSel">
+          ${isoOpts.map((o) => `<option value="${o.id}" ${state.iso.shape === o.id ? 'selected' : ''}>${o.label}</option>`).join('')}
+        </select>
+        <div class="segmented" style="margin-top:4px">
+          <button class="seg-btn ${state.iso.useIsoScale ? 'active' : ''}" id="isoScaleOn">Projection (×0.8165)</button>
+          <button class="seg-btn ${!state.iso.useIsoScale ? 'active' : ''}" id="isoScaleOff">View (True 1:1)</button>
+        </div>
+        ${sliderHtml('isoSize', 'Base Size / Diameter', 26, 56, 1, state.iso.size, ' mm')}
+        ${sliderHtml('isoHeight', 'Height', 30, 74, 1, state.iso.height, ' mm')}
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-k">Scale Factor</div><div class="stat-v">${im.scaleFactor.toFixed(4)}</div></div>
+          <div class="stat-box"><div class="stat-k">Iso Edge</div><div class="stat-v">${formatMm(im.effectiveSize)} mm</div></div>
+        </div>
+      </div>
+    `);
+  }
+
+  sidebarBodyEl.innerHTML = parts.join('');
+  bindSidebarEvents();
+}
+
+function bindSidebarEvents(): void {
+  document.getElementById('sbUnfoldBtn')?.addEventListener('click', () => viewport.animateUnfoldTo(1, 2600));
+  document.getElementById('sbSheetBtn')?.addEventListener('click', () => {
+    viewport.setUnfoldProgress(1);
+    viewport.setCameraPreset('sheet');
+  });
+  document.getElementById('checkChallengeBtn')?.addEventListener('click', checkChallenge);
+  document.getElementById('hintBtn')?.addEventListener('click', () => {
+    state.hintsRevealed++;
+    renderSidebar();
+  });
+  document.getElementById('sbMistakeToggle')?.addEventListener('click', () => {
+    state.showMistake = !state.showMistake;
+    applyToolbarState();
+    renderVisuals();
+    renderSidebar();
+  });
+  sidebarBodyEl.querySelectorAll('[data-stepjump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      stopAutoPlay();
+      state.drawStep = Number((btn as HTMLElement).dataset.stepjump);
+      renderSidebar();
+      renderVisuals();
+    });
+  });
+
+  // Point controls
+  bindSlider('ptY', ' mm', (v) => { state.point.y = v; });
+  bindSlider('ptZ', ' mm', (v) => { state.point.z = v; });
+  sidebarBodyEl.querySelectorAll('[data-quad]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const q = Number((btn as HTMLElement).dataset.quad);
+      const map: Record<number, [number, number]> = { 1: [24, 30], 2: [-24, 30], 3: [-24, -26], 4: [24, -26] };
+      [state.point.y, state.point.z] = map[q];
+      renderSidebar();
+      renderVisuals();
+    });
+  });
+
+  // Line controls
+  bindSlider('lnTL', ' mm', (v) => { state.line.trueLength = v; });
+  bindSlider('lnTheta', '°', (v) => {
+    state.line.thetaDeg = v;
+    if (state.line.phiDeg > 90 - v) {
+      state.line.phiDeg = 90 - v;
+      renderSidebar();
+    }
+  });
+  bindSlider('lnPhi', '°', (v) => { state.line.phiDeg = v; });
+  bindSlider('lnHA', ' mm', (v) => { state.line.hA = v; });
+  bindSlider('lnDA', ' mm', (v) => { state.line.dA = v; });
+
+  // Solid controls
+  sidebarBodyEl.querySelectorAll('[data-solidkind]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.solid.kind = (btn as HTMLElement).dataset.solidkind as SolidKind;
+      renderSidebar();
+      renderVisuals();
+    });
+  });
+  bindSlider('solSides', '', (v) => { state.solid.sides = v; renderSidebar(); });
+  document.getElementById('solRect')?.addEventListener('change', (e) => {
+    state.solid.rectangular = (e.target as HTMLInputElement).checked;
+    renderVisuals();
+  });
+  bindSlider('solSize', ' mm', (v) => { state.solid.baseSize = v; });
+  bindSlider('solHeight', ' mm', (v) => { state.solid.height = v; });
+  bindSlider('solBaseAng', '°', (v) => { state.solid.baseAngleDeg = v; });
+  bindSlider('solTilt', '°', (v) => { state.solid.tiltDeg = v; });
+  bindSlider('solTurn', '°', (v) => { state.solid.turnDeg = v; });
+
+  const bindFlag = (id: string, key: 'showHidden' | 'showDimensions' | 'showProjectors' | 'showLabels' | 'showProfileView' | 'showGrid') => {
+    document.getElementById(id)?.addEventListener('change', (e) => {
+      state[key] = (e.target as HTMLInputElement).checked;
+      applyToolbarState();
+      renderVisuals();
+    });
+  };
+  bindFlag('chkHidden', 'showHidden');
+  bindFlag('chkDims', 'showDimensions');
+  bindFlag('chkProj', 'showProjectors');
+  bindFlag('chkLabels', 'showLabels');
+  bindFlag('chkProfile', 'showProfileView');
+  bindFlag('chkGrid', 'showGrid');
+
+  // Section / Development controls
+  sidebarBodyEl.querySelectorAll('[data-seckind]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.section.kind = (btn as HTMLElement).dataset.seckind as SolidKind;
+      renderSidebar();
+      renderVisuals();
+    });
+  });
+  bindSlider('secSides', '', (v) => { state.section.sides = v; });
+  bindSlider('secSize', ' mm', (v) => { state.section.baseSize = v; });
+  bindSlider('secHeight', ' mm', (v) => { state.section.height = v; });
+  bindSlider('secCutH', ' mm', (v) => { state.section.cutHeight = v; });
+  bindSlider('secCutAng', '°', (v) => { state.section.cutAngleDeg = v; });
+  bindSlider('secLift', ' mm', (v) => {
+    state.cutLiftOffset = v;
+    viewport.setCutLift(v);
+  });
+
+  // Isometric controls
+  document.getElementById('isoShapeSel')?.addEventListener('change', (e) => {
+    state.iso.shape = (e.target as HTMLSelectElement).value as IsoShapeKind;
+    renderVisuals();
+  });
+  document.getElementById('isoScaleOn')?.addEventListener('click', () => {
+    state.iso.useIsoScale = true;
+    renderSidebar();
+    renderVisuals();
+  });
+  document.getElementById('isoScaleOff')?.addEventListener('click', () => {
+    state.iso.useIsoScale = false;
+    renderSidebar();
+    renderVisuals();
+  });
+  bindSlider('isoSize', ' mm', (v) => { state.iso.size = v; });
+  bindSlider('isoHeight', ' mm', (v) => { state.iso.height = v; });
+}
+
+function renderAll(): void {
+  renderTopChrome();
+  applyToolbarState();
+  renderSidebar();
+  renderVisuals();
+}
+
+// Wire static global controls
+stagePillsEl.querySelectorAll('.stage-pill').forEach((btn) => {
+  btn.addEventListener('click', () => selectStage((btn as HTMLElement).dataset.stage as Stage));
+});
+mobileTabsEl.querySelectorAll('.mobile-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.mobileTab = (btn as HTMLElement).dataset.tab as MobileTab;
+    applyToolbarState();
+  });
+});
+document.querySelectorAll('[data-cam]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const cam = (btn as HTMLElement).dataset.cam as 'iso' | 'front' | 'top' | 'side' | 'sheet';
+    if (cam === 'sheet') viewport.setUnfoldProgress(1);
+    viewport.setCameraPreset(cam);
+  });
+});
+
+unfoldSlider.addEventListener('input', () => {
+  const p = Number(unfoldSlider.value) / 100;
+  state.unfoldProgress = p;
+  unfoldVal.textContent = `${Math.round(p * 100)}%`;
+  viewport.setUnfoldProgress(p);
+});
+playUnfoldBtn.addEventListener('click', () => {
+  const target = state.unfoldProgress >= 0.95 ? 0 : 1;
+  viewport.animateUnfoldTo(target, 2400);
+});
+
+document.getElementById('resetBtn')!.addEventListener('click', () => selectLesson(state.lessonId));
+
+const wireChip = (id: string, key: 'showGrid' | 'showHidden' | 'showDimensions' | 'showProjectors' | 'showProfileView' | 'showMistake') => {
+  document.getElementById(id)!.addEventListener('click', () => {
+    state[key] = !state[key];
+    applyToolbarState();
+    renderVisuals();
+    renderSidebar();
+  });
+};
+wireChip('btnGrid', 'showGrid');
+wireChip('btnHidden', 'showHidden');
+wireChip('btnDims', 'showDimensions');
+wireChip('btnProj', 'showProjectors');
+wireChip('btnProfile', 'showProfileView');
+wireChip('btnMistake', 'showMistake');
+
+document.getElementById('btnExport')!.addEventListener('click', () => {
+  const svgEl = svgContainerEl.querySelector('svg');
+  if (!svgEl) return;
+  const blob = new Blob([svgEl.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${state.lessonId}-drawing.svg`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+// Boot directly on Module 2 Solids (classic interactive centerpiece)
+renderAll();

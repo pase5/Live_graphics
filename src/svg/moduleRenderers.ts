@@ -1,0 +1,510 @@
+/**
+ * 2D SVG Renderers for:
+ *   - Module 1: Points in 4 Quadrants & Straight Lines (Rotating-line method + HT/VT Traces)
+ *   - Module 3: Sections of Solids (TV with hatching, FV with VT cutting plane, True Shape, Development)
+ *   - Module 4: Isometric Projection / View + Isometric Scale comparison bar
+ */
+
+import { ISO_SCALE, type IsoModel } from '../math/isometric.ts';
+import type { LineModel, PointModel } from '../math/pointsLines.ts';
+import { formatDeg, formatMm, type Vec2 } from '../math/projection.ts';
+import type { SectionModel } from '../math/sections.ts';
+import {
+  createBounds,
+  DRAFT_COLORS,
+  escapeXml,
+  includePoint,
+  svgAngleArc,
+  svgLinearDimension,
+  svgLine,
+  svgPoint,
+  svgText,
+  sx,
+  sy,
+  wrapSvg,
+} from './drafting.ts';
+
+export interface CommonSvgOpts {
+  showGrid: boolean;
+  showDimensions: boolean;
+  showMistake: boolean;
+  step?: number;
+}
+
+/* ─────────────────────────── MODULE 1: POINTS ─────────────────────────── */
+export function renderPointSvg(model: PointModel, opts: CommonSvgOpts): string {
+  const b = createBounds();
+  const body: string[] = [];
+  const xMin = -48;
+  const xMax = 52;
+  includePoint(b, xMin, 42);
+  includePoint(b, xMax, -42);
+  includePoint(b, model.fv.u, model.fv.v);
+  includePoint(b, model.tv.u, model.tv.v);
+
+  // XY reference line
+  body.push(svgLine({ u: xMin, v: 0 }, { u: xMax, v: 0 }, DRAFT_COLORS.visible, 1.25));
+  body.push(svgText(xMin - 4, 0, 'X', DRAFT_COLORS.visible, 6.2, '700', 'end', true));
+  body.push(svgText(xMax + 4, 0, 'Y', DRAFT_COLORS.visible, 6.2, '700', 'start', true));
+  body.push(svgText(xMin + 8, 9, 'Above HP (VP)', DRAFT_COLORS.vp, 4.8, '700', 'start'));
+  body.push(svgText(xMin + 8, -9, 'Below HP / In front of VP', DRAFT_COLORS.hp, 4.8, '700', 'start'));
+
+  // Vertical projector line
+  const vMin = Math.min(0, model.fv.v, model.tv.v);
+  const vMax = Math.max(0, model.fv.v, model.tv.v);
+  body.push(svgLine({ u: model.fv.u, v: vMin }, { u: model.fv.u, v: vMax }, DRAFT_COLORS.projector, 0.85, '3 2'));
+
+  // Front View point a'
+  const lbl = model.params.label.toLowerCase();
+  body.push(svgPoint(model.fv, `${lbl}' (FV)`, DRAFT_COLORS.vp, 5, -3, 2.7, 5.8));
+  // Top View point a
+  body.push(svgPoint(model.tv, `${lbl} (TV)`, DRAFT_COLORS.hp, 5, 6, 2.7, 5.8));
+
+  // Dimensions
+  if (opts.showDimensions) {
+    if (Math.abs(model.params.z) >= 1) {
+      body.push(svgLinearDimension({ u: model.fv.u, v: 0 }, model.fv, 14, `${formatMm(Math.abs(model.params.z))}`, DRAFT_COLORS.vp));
+    }
+    if (Math.abs(model.params.y) >= 1) {
+      body.push(svgLinearDimension({ u: model.tv.u, v: 0 }, model.tv, -14, `${formatMm(Math.abs(model.params.y))}`, DRAFT_COLORS.hp));
+    }
+  }
+
+  // Highlight overlap warning for 2nd / 4th quadrant
+  if (model.quadrant === '2nd Quadrant' || model.quadrant === '4th Quadrant') {
+    body.push(
+      svgText(0, -37, `Note: In ${model.quadrant}, both FV and TV lie on the same side of XY!`, DRAFT_COLORS.dim, 4.8, '600'),
+    );
+  }
+
+  if (opts.showMistake) {
+    // Swapped FV/TV mistake
+    body.push(svgPoint({ u: model.fv.u - 12, v: -model.fv.v }, `✗ wrong ${lbl}'`, DRAFT_COLORS.mistake, -36, 5, 2.1, 4.8));
+    body.push(svgText(0, 38, '⚠ Common mistake: flipping signs for 2nd/3rd/4th quadrant after unfolding HP 90° CW', DRAFT_COLORS.mistake, 4.6, '700'));
+  }
+
+  return wrapSvg(b, body.join(''), opts.showGrid, `Projection of Point ${lbl.toUpperCase()} — ${model.quadrant}`, model.description, 18);
+}
+
+/* ─────────────────────────── MODULE 1: LINES ─────────────────────────── */
+export function renderLineSvg(model: LineModel, opts: CommonSvgOpts): string {
+  const b = createBounds();
+  const body: string[] = [];
+  const step = opts.step ?? 0;
+
+  const allPts: Vec2[] = [model.aFv, model.bFv, model.aTv, model.bTv, model.b1Fv, model.b1Tv, model.b2Fv, model.b2Tv];
+  if (model.htTv) allPts.push(model.htTv, model.hFv!);
+  if (model.vtFv) allPts.push(model.vtFv, model.vTv!);
+
+  let minU = -45;
+  let maxU = 65;
+  for (const p of allPts) {
+    minU = Math.min(minU, p.u);
+    maxU = Math.max(maxU, p.u);
+    includePoint(b, p.u, p.v);
+  }
+  const xyL = minU - 18;
+  const xyR = maxU + 22;
+  includePoint(b, xyL, 0);
+  includePoint(b, xyR, 0);
+
+  // Step 1: XY Line + End A
+  body.push(svgLine({ u: xyL, v: 0 }, { u: xyR, v: 0 }, step === 1 ? DRAFT_COLORS.active : DRAFT_COLORS.visible, step === 1 ? 1.8 : 1.2));
+  body.push(svgText(xyL - 4, 0, 'X', DRAFT_COLORS.visible, 6, '700', 'end', true));
+  body.push(svgText(xyR + 4, 0, 'Y', DRAFT_COLORS.visible, 6, '700', 'start', true));
+
+  // Locus lines of B in FV and TV (Step 2+)
+  if (step === 0 || step >= 2) {
+    const locCol = step === 2 ? DRAFT_COLORS.active : DRAFT_COLORS.vp;
+    body.push(svgLine({ u: xyL + 8, v: model.bFv.v }, { u: xyR - 6, v: model.bFv.v }, locCol, 0.7, '6 2 1.2 2', step === 2 ? 1 : 0.6));
+    body.push(svgText(xyR - 4, model.bFv.v + 3.5, "locus of b'", locCol, 4.4, '600', 'end'));
+    body.push(svgLine({ u: xyL + 8, v: model.bTv.v }, { u: xyR - 6, v: model.bTv.v }, step === 2 ? DRAFT_COLORS.active : DRAFT_COLORS.hp, 0.7, '6 2 1.2 2', step === 2 ? 1 : 0.6));
+    body.push(svgText(xyR - 4, model.bTv.v - 3.8, 'locus of b', step === 2 ? DRAFT_COLORS.active : DRAFT_COLORS.hp, 4.4, '600', 'end'));
+  }
+
+  // Rotating-line True Length construction lines (Step 2 & 3)
+  if (step === 0 || step >= 2) {
+    // True length line a'-b1' (angle θ)
+    const tlActive = step === 2;
+    body.push(svgLine(model.aFv, model.b1Fv, tlActive ? DRAFT_COLORS.active : DRAFT_COLORS.dim, tlActive ? 1.5 : 0.9, '5 2', tlActive ? 1 : 0.75));
+    body.push(svgPoint(model.b1Fv, "b₁'", DRAFT_COLORS.dim, 3, -4, 1.5, 4.8));
+    // True length line a-b2 (angle φ)
+    body.push(svgLine(model.aTv, model.b2Tv, tlActive ? DRAFT_COLORS.active : DRAFT_COLORS.dim, tlActive ? 1.5 : 0.9, '5 2', tlActive ? 1 : 0.75));
+    body.push(svgPoint(model.b2Tv, 'b₂', DRAFT_COLORS.dim, 3, 5.5, 1.5, 4.8));
+
+    // Drop projectors to horizontal through A
+    body.push(svgLine(model.b1Fv, model.b1Tv, DRAFT_COLORS.projector, 0.55, '2 2', 0.55));
+    body.push(svgLine(model.b2Tv, model.b2Fv, DRAFT_COLORS.projector, 0.55, '2 2', 0.55));
+
+    // Arcs rotating apparent length to true projection
+    const rTV = Math.hypot(model.b1Tv.u - model.aTv.u, model.b1Tv.v - model.aTv.v);
+    if (rTV > 2) {
+      const aStart = 0;
+      const aEnd = -model.betaDeg;
+      body.push(
+        `<path d="M ${sx(model.b1Tv.u)} ${sy(model.b1Tv.v)} A ${rTV.toFixed(1)} ${rTV.toFixed(1)} 0 0 1 ${sx(model.bTv.u)} ${sy(model.bTv.v)}" fill="none" stroke="${DRAFT_COLORS.hp}" stroke-width="0.65" stroke-dasharray="2.5 2"/>`,
+      );
+      void aStart;
+      void aEnd;
+    }
+    const rFV = Math.hypot(model.b2Fv.u - model.aFv.u, model.b2Fv.v - model.aFv.v);
+    if (rFV > 2) {
+      body.push(
+        `<path d="M ${sx(model.b2Fv.u)} ${sy(model.b2Fv.v)} A ${rFV.toFixed(1)} ${rFV.toFixed(1)} 0 0 0 ${sx(model.bFv.u)} ${sy(model.bFv.v)}" fill="none" stroke="${DRAFT_COLORS.vp}" stroke-width="0.65" stroke-dasharray="2.5 2"/>`,
+      );
+    }
+  }
+
+  // Final FV a'b' and TV ab (Step 0 or 3+)
+  if (step === 0 || step >= 3) {
+    body.push(svgLine(model.aFv, model.bFv, DRAFT_COLORS.vp, step === 3 ? 2.1 : 1.75));
+    body.push(svgLine(model.aTv, model.bTv, DRAFT_COLORS.hp, step === 3 ? 2.1 : 1.75));
+    body.push(svgLine(model.aFv, model.aTv, DRAFT_COLORS.projector, 0.65, '', 0.6));
+    body.push(svgLine(model.bFv, model.bTv, DRAFT_COLORS.projector, 0.65, '', 0.6));
+  }
+
+  // Points A & B
+  body.push(svgPoint(model.aFv, "a'", DRAFT_COLORS.vp, -9, -3, 2.2, 5.5));
+  body.push(svgPoint(model.aTv, 'a', DRAFT_COLORS.hp, -9, 6, 2.2, 5.5));
+  if (step === 0 || step >= 3) {
+    body.push(svgPoint(model.bFv, "b'", DRAFT_COLORS.vp, 4, -4, 2.2, 5.5));
+    body.push(svgPoint(model.bTv, 'b', DRAFT_COLORS.hp, 4, 6, 2.2, 5.5));
+  }
+
+  // Traces (HT and VT)
+  if ((step === 0 || step >= 4) && model.hasHT && model.htTv && model.hFv) {
+    body.push(svgLine(model.aFv, model.hFv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.aTv, model.htTv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.hFv, model.htTv, DRAFT_COLORS.section, 0.75, '2.5 1.8', 0.85));
+    body.push(svgPoint(model.hFv, 'h', DRAFT_COLORS.section, -6, -4, 1.8, 4.8));
+    body.push(svgPoint(model.htTv, 'HT', DRAFT_COLORS.section, -10, 6, 2.6, 5.2));
+  }
+  if ((step === 0 || step >= 4) && model.hasVT && model.vtFv && model.vTv) {
+    body.push(svgLine(model.aTv, model.vTv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.aFv, model.vtFv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.vTv, model.vtFv, DRAFT_COLORS.section, 0.75, '2.5 1.8', 0.85));
+    body.push(svgPoint(model.vTv, 'v', DRAFT_COLORS.section, -6, 6, 1.8, 4.8));
+    body.push(svgPoint(model.vtFv, 'VT', DRAFT_COLORS.section, -12, -5, 2.6, 5.2));
+  }
+
+  // Angles & True Length labels
+  if (opts.showDimensions && (step === 0 || step >= 2)) {
+    const horFV: Vec2 = { u: model.aFv.u + 22, v: model.aFv.v };
+    body.push(svgLine(model.aFv, horFV, DRAFT_COLORS.projector, 0.55, '2 2'));
+    if (model.params.thetaDeg > 3) {
+      body.push(svgAngleArc(model.aFv, 14, 0, model.params.thetaDeg, `θ=${formatDeg(model.params.thetaDeg)}`, DRAFT_COLORS.dim));
+    }
+    const horTV: Vec2 = { u: model.aTv.u + 22, v: model.aTv.v };
+    body.push(svgLine(model.aTv, horTV, DRAFT_COLORS.projector, 0.55, '2 2'));
+    if (model.effectivePhiDeg > 3) {
+      body.push(svgAngleArc(model.aTv, 14, 0, -model.effectivePhiDeg, `φ=${formatDeg(model.effectivePhiDeg)}`, DRAFT_COLORS.dim));
+    }
+    // Label FVL / TVL
+    const fvMid: Vec2 = { u: (model.aFv.u + model.bFv.u) / 2, v: (model.aFv.v + model.bFv.v) / 2 + 5 };
+    const tvMid: Vec2 = { u: (model.aTv.u + model.bTv.u) / 2, v: (model.aTv.v + model.bTv.v) / 2 - 5 };
+    body.push(svgText(fvMid.u, fvMid.v, `FVL=${formatMm(model.fvl)} (α=${formatDeg(model.alphaDeg)})`, DRAFT_COLORS.vp, 4.4, '600', 'middle', true));
+    body.push(svgText(tvMid.u, tvMid.v, `TVL=${formatMm(model.tvl)} (β=${formatDeg(model.betaDeg)})`, DRAFT_COLORS.hp, 4.4, '600', 'middle', true));
+  }
+
+  if (opts.showMistake) {
+    body.push(
+      svgText(
+        (minU + maxU) / 2,
+        b.maxY * -1 - 8,
+        '⚠ Common mistake: setting α = θ directly (apparent angle in FV is ALWAYS > true angle θ when φ > 0)',
+        DRAFT_COLORS.mistake,
+        4.6,
+        '700',
+      ),
+    );
+    includePoint(b, minU, b.maxY * -1 - 14);
+  }
+
+  const subtitle = `TL=${formatMm(model.params.trueLength)}mm  |  θ=${formatDeg(model.params.thetaDeg)}  φ=${formatDeg(model.effectivePhiDeg)}  |  α=${formatDeg(model.alphaDeg)}  β=${formatDeg(model.betaDeg)}`;
+  return wrapSvg(b, body.join(''), opts.showGrid, 'Straight Line — Rotating Line Method & Traces', subtitle, 20);
+}
+
+/* ──────────────────── MODULE 3: SECTIONS & DEVELOPMENT ──────────────────── */
+export function renderSectionSvg(
+  model: SectionModel,
+  opts: CommonSvgOpts,
+  mode: 'section' | 'development' = 'section',
+): string {
+  const b = createBounds();
+  const body: string[] = [];
+
+  if (mode === 'development') {
+    const basePts = model.devOutlineBase;
+    const topPts = model.devOutlineTop;
+    const cutPts = model.devCutCurve;
+
+    for (const p of [...basePts, ...topPts, ...cutPts]) includePoint(b, p.x, p.y);
+
+    if (model.devMethod === 'parallel') {
+      const totalW = model.devTotalWidth ?? 100;
+      const H = model.params.height;
+
+      // Full original outline (thin dashed construction)
+      body.push(
+        `<rect x="0" y="${sy(H)}" width="${totalW.toFixed(1)}" height="${H.toFixed(1)}" fill="none" stroke="${DRAFT_COLORS.projector}" stroke-width="0.7" stroke-dasharray="3 2"/>`,
+      );
+
+      // Retained lower developed area (shaded light teal)
+      const polyPts = [
+        ...basePts.map((p) => `${sx(p.x)},${sy(p.y)}`),
+        ...[...cutPts].reverse().map((p) => `${sx(p.x)},${sy(p.y)}`),
+      ].join(' ');
+      body.push(`<polygon points="${polyPts}" fill="#ccfbf1" fill-opacity="0.45" stroke="${DRAFT_COLORS.visible}" stroke-width="1.6"/>`);
+
+      // Vertical fold lines / generators
+      for (let i = 0; i < basePts.length; i++) {
+        if (model.isCurved && i % 3 !== 0) continue;
+        body.push(
+          svgLine(
+            { u: basePts[i].x, v: 0 },
+            { u: cutPts[i].x, v: cutPts[i].y },
+            DRAFT_COLORS.visible,
+            model.isCurved ? 0.55 : 0.9,
+          ),
+        );
+        if (basePts[i].label) {
+          body.push(svgText(basePts[i].x, -6, basePts[i].label, DRAFT_COLORS.visible, 5.2, '600', 'middle', true));
+        }
+      }
+
+      // Highlighted cut curve
+      const cutPath = cutPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${sx(p.x)} ${sy(p.y)}`).join(' ');
+      body.push(`<path d="${cutPath}" fill="none" stroke="${DRAFT_COLORS.section}" stroke-width="2.0"/>`);
+
+      if (opts.showDimensions) {
+        body.push(svgLinearDimension({ u: 0, v: 0 }, { u: totalW, v: 0 }, -13, `L = ${formatMm(totalW)} mm`));
+        body.push(svgLinearDimension({ u: 0, v: 0 }, { u: 0, v: H }, 12, `H = ${formatMm(H)}`));
+        includePoint(b, -18, -20);
+        includePoint(b, totalW + 10, H + 8);
+      }
+
+      return wrapSvg(
+        b,
+        body.join(''),
+        opts.showGrid,
+        'Lateral Surface Development — Parallel-Line Method',
+        `Perimeter = ${formatMm(totalW)}mm  |  Height = ${formatMm(H)}mm  |  Cut θ = ${formatDeg(model.params.cutAngleDeg)}`,
+        22,
+      );
+    }
+
+    // Radial-line development (Pyramid / Cone)
+    // Shift so apex sits nicely at top
+    const polyPts = [
+      ...basePts.map((p) => `${sx(p.x)},${sy(p.y)}`),
+      ...[...cutPts].reverse().map((p) => `${sx(p.x)},${sy(p.y)}`),
+    ].join(' ');
+    body.push(`<polygon points="${polyPts}" fill="#fef3c7" fill-opacity="0.45" stroke="${DRAFT_COLORS.visible}" stroke-width="1.5"/>`);
+
+    // Construction radial lines from apex O to base
+    for (let i = 0; i < basePts.length; i++) {
+      if (model.isCurved && i % 3 !== 0) continue;
+      body.push(
+        svgLine({ u: 0, v: 0 }, { u: basePts[i].x, v: basePts[i].y }, DRAFT_COLORS.projector, 0.55, '2.5 2'),
+      );
+      body.push(
+        svgLine({ u: cutPts[i].x, v: cutPts[i].y }, { u: basePts[i].x, v: basePts[i].y }, DRAFT_COLORS.visible, model.isCurved ? 0.6 : 0.95),
+      );
+      if (basePts[i].label) {
+        body.push(svgText(basePts[i].x * 1.1, basePts[i].y * 1.1, basePts[i].label, DRAFT_COLORS.visible, 5.2, '600', 'middle', true));
+      }
+    }
+    const cutPath = cutPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${sx(p.x)} ${sy(p.y)}`).join(' ');
+    body.push(`<path d="${cutPath}" fill="none" stroke="${DRAFT_COLORS.section}" stroke-width="2.0"/>`);
+    body.push(svgPoint({ u: 0, v: 0 }, 'O (Apex)', DRAFT_COLORS.visible, 5, -4, 2.2, 5.4));
+
+    const slant = model.devSlantLength ?? 0;
+    const secAng = model.devSectorAngleDeg ?? 0;
+    includePoint(b, -slant * 0.6, 8);
+    includePoint(b, slant * 0.6, -slant - 12);
+    return wrapSvg(
+      b,
+      body.join(''),
+      opts.showGrid,
+      'Lateral Surface Development — Radial-Line Method',
+      `True Slant L = ${formatMm(slant)}mm  |  Sector Angle = ${formatDeg(secAng)}`,
+      22,
+    );
+  }
+
+  /* ── Orthographic Section + True Shape ── */
+  const xyL = -46;
+  const xyR = 46;
+  includePoint(b, xyL, 0);
+  includePoint(b, xyR, 0);
+  for (const p of [...model.baseFV, ...model.retainedTopFV, ...model.baseTV, ...model.cutTV]) {
+    includePoint(b, p.u, p.v);
+  }
+
+  // XY line
+  body.push(svgLine({ u: xyL, v: 0 }, { u: xyR, v: 0 }, DRAFT_COLORS.visible, 1.15));
+  body.push(svgText(xyL - 3, 0, 'X', DRAFT_COLORS.visible, 5.8, '700', 'end', true));
+  body.push(svgText(xyR + 3, 0, 'Y', DRAFT_COLORS.visible, 5.8, '700', 'start', true));
+
+  // Front View: original solid outline (thin dashed) + retained clipped solid (thick)
+  for (let i = 0; i < model.n; i++) {
+    const next = (i + 1) % model.n;
+    const topA = { u: model.topVerts[i].x, v: model.topVerts[i].z };
+    const topB = { u: model.topVerts[next].x, v: model.topVerts[next].z };
+    body.push(svgLine(topA, topB, DRAFT_COLORS.projector, 0.55, '2.5 2', 0.6));
+    body.push(svgLine(model.retainedTopFV[i], topA, DRAFT_COLORS.projector, 0.55, '2.5 2', 0.6));
+  }
+  // Retained solid in FV
+  for (let i = 0; i < model.n; i++) {
+    const next = (i + 1) % model.n;
+    body.push(svgLine(model.baseFV[i], model.baseFV[next], DRAFT_COLORS.visible, 1.5));
+    body.push(svgLine(model.retainedTopFV[i], model.retainedTopFV[next], DRAFT_COLORS.section, 1.65));
+    if (!model.isCurved || i === 0 || i === model.n / 2 || i === Math.floor(model.n / 4) || i === Math.floor((3 * model.n) / 4)) {
+      body.push(svgLine(model.baseFV[i], model.retainedTopFV[i], DRAFT_COLORS.visible, model.isCurved ? 1.1 : 1.35));
+    }
+  }
+  // Axis line in FV
+  body.push(svgLine({ u: 0, v: -2 }, { u: 0, v: model.params.height + 5 }, DRAFT_COLORS.axis, 0.75, '8 2 1.5 2'));
+
+  // Cutting Plane Line VT in FV
+  body.push(svgLine(model.vtStartFV, model.vtEndFV, DRAFT_COLORS.section, 1.85, '10 2.5 2 2.5'));
+  body.push(svgText(model.vtEndFV.u + 2, model.vtEndFV.v + 3, 'VT', DRAFT_COLORS.section, 5.5, '700', 'start', true));
+
+  // Top View base outline
+  const baseTvPoly = model.baseTV.map((p) => `${sx(p.u)},${sy(p.v)}`).join(' ');
+  body.push(`<polygon points="${baseTvPoly}" fill="none" stroke="${DRAFT_COLORS.visible}" stroke-width="1.35"/>`);
+  // Cut section region hatched in TV!
+  const cutTvPoly = model.cutTV.map((p) => `${sx(p.u)},${sy(p.v)}`).join(' ');
+  body.push(`<polygon points="${cutTvPoly}" fill="url(#section-hatch)" stroke="${DRAFT_COLORS.section}" stroke-width="1.5"/>`);
+
+  // Vertical projectors
+  for (let i = 0; i < model.n; i++) {
+    if (model.isCurved && i % 3 !== 0) continue;
+    body.push(svgLine(model.cutTV[i], model.retainedTopFV[i], DRAFT_COLORS.projector, 0.4, '', 0.45));
+  }
+
+  // True Shape of Section panel placed neatly on the right!
+  const tsOffsetX = 68;
+  const tsOffsetY = model.params.height * 0.52;
+  const tsPoly = model.trueShape.map((p) => `${sx(p.u + tsOffsetX)},${sy(p.v + tsOffsetY)}`).join(' ');
+  body.push(`<polygon points="${tsPoly}" fill="url(#section-hatch)" stroke="${DRAFT_COLORS.active}" stroke-width="1.65"/>`);
+  body.push(svgText(tsOffsetX, tsOffsetY + model.trueShapeWidth / 2 + 11, 'TRUE SHAPE', DRAFT_COLORS.active, 5.4, '700'));
+  body.push(svgText(tsOffsetX, tsOffsetY - model.trueShapeWidth / 2 - 10, `${formatMm(model.trueShapeLength)} × ${formatMm(model.trueShapeWidth)} mm`, DRAFT_COLORS.active, 4.7, '600', 'middle', true));
+  includePoint(b, tsOffsetX - model.trueShapeLength / 2 - 12, tsOffsetY + model.trueShapeWidth / 2 + 16);
+  includePoint(b, tsOffsetX + model.trueShapeLength / 2 + 14, tsOffsetY - model.trueShapeWidth / 2 - 14);
+
+  if (opts.showDimensions) {
+    body.push(svgLinearDimension({ u: -20, v: 0 }, { u: -20, v: model.params.cutHeight }, 14, `h=${formatMm(model.params.cutHeight)}`));
+    const angOrigin: Vec2 = { u: 0, v: model.params.cutHeight };
+    body.push(svgLine(angOrigin, { u: 22, v: model.params.cutHeight }, DRAFT_COLORS.projector, 0.5, '2 2'));
+    if (model.params.cutAngleDeg > 3) {
+      body.push(svgAngleArc(angOrigin, 14, 0, model.params.cutAngleDeg, `θ=${formatDeg(model.params.cutAngleDeg)}`, DRAFT_COLORS.section));
+    }
+  }
+
+  if (opts.showMistake) {
+    body.push(
+      svgText(10, -Math.max(...model.baseTV.map((p) => -p.v)) - 14, '⚠ Common mistake: treating hatched TV area as True Shape (TV is foreshortened by cos θ!)', DRAFT_COLORS.mistake, 4.6, '700'),
+    );
+  }
+
+  return wrapSvg(
+    b,
+    body.join(''),
+    opts.showGrid,
+    'Section of Solid — FV, Sectional TV & True Shape',
+    `Cut Height = ${formatMm(model.params.cutHeight)}mm  |  Cutting Plane θ = ${formatDeg(model.params.cutAngleDeg)}`,
+    20,
+  );
+}
+
+/* ──────────────────── MODULE 4: ISOMETRIC PROJECTION ──────────────────── */
+export function renderIsoSvg(model: IsoModel, opts: CommonSvgOpts): string {
+  const b = createBounds();
+  const body: string[] = [];
+
+  for (const s of model.segments) {
+    includePoint(b, s.p1.u, s.p1.v);
+    includePoint(b, s.p2.u, s.p2.v);
+  }
+  for (const c of model.circles) {
+    includePoint(b, c.cx - c.r, c.cy - c.r);
+    includePoint(b, c.cx + c.r, c.cy + c.r);
+  }
+  includePoint(b, -42, -8);
+  includePoint(b, 42, model.params.height + 10);
+
+  // Subtle 30° isometric base reference axes at origin
+  const axLen = 36;
+  const c30 = Math.sqrt(3) / 2;
+  body.push(svgLine({ u: 0, v: 0 }, { u: axLen * c30, v: axLen * 0.5 }, DRAFT_COLORS.projector, 0.55, '2.5 2', 0.55));
+  body.push(svgLine({ u: 0, v: 0 }, { u: -axLen * c30, v: axLen * 0.5 }, DRAFT_COLORS.projector, 0.55, '2.5 2', 0.55));
+  body.push(svgLine({ u: 0, v: 0 }, { u: 0, v: -8 }, DRAFT_COLORS.projector, 0.55, '2.5 2', 0.55));
+  body.push(svgLine({ u: -36, v: 0 }, { u: 36, v: 0 }, DRAFT_COLORS.projector, 0.55, '', 0.45));
+
+  // Hidden & construction lines first
+  for (const s of model.segments) {
+    if (s.style === 'construction') {
+      body.push(svgLine(s.p1, s.p2, DRAFT_COLORS.projector, 0.6, '2.5 2', 0.65));
+    } else if (s.style === 'hidden') {
+      body.push(svgLine(s.p1, s.p2, DRAFT_COLORS.hidden, 0.9, '4 2.5', 0.85));
+    }
+  }
+  // Axis lines
+  for (const s of model.segments) {
+    if (s.style === 'axis') {
+      body.push(svgLine(s.p1, s.p2, DRAFT_COLORS.axis, 0.8, '8 2 1.5 2'));
+    }
+  }
+  // Visible outlines
+  for (const s of model.segments) {
+    if (s.style === 'visible') {
+      body.push(svgLine(s.p1, s.p2, DRAFT_COLORS.visible, 1.65));
+    }
+  }
+  // Sphere true-radius circles
+  for (const c of model.circles) {
+    body.push(`<circle cx="${sx(c.cx)}" cy="${sy(c.cy)}" r="${c.r.toFixed(2)}" fill="#dbeafe" fill-opacity="0.22" stroke="${DRAFT_COLORS.visible}" stroke-width="1.75"/>`);
+  }
+  // Hemisphere curved bowls
+  for (const a of model.arcs) {
+    body.push(`<path d="${a.d}" fill="none" stroke="${DRAFT_COLORS.visible}" stroke-width="1.75"/>`);
+  }
+
+  // Isometric Scale strip at the bottom (comparing True Length 1.0x vs Isometric Length 0.8165x)
+  if (opts.showDimensions) {
+    const stripY = -20;
+    const trueLen = 40;
+    const isoLen = trueLen * ISO_SCALE;
+    body.push(svgText(-38, stripY + 4, 'ISOMETRIC SCALE', DRAFT_COLORS.dim, 4.6, '700', 'start'));
+    body.push(svgLine({ u: -38, v: stripY - 2 }, { u: -38 + trueLen, v: stripY - 2 }, DRAFT_COLORS.projector, 1.1));
+    body.push(svgText(-38 + trueLen + 3, stripY - 2, `True: ${trueLen}mm (45°)`, DRAFT_COLORS.projector, 4.2, '600', 'start', true));
+    body.push(svgLine({ u: -38, v: stripY - 8 }, { u: -38 + isoLen, v: stripY - 8 }, DRAFT_COLORS.active, 1.5));
+    body.push(svgText(-38 + isoLen + 3, stripY - 8, `Iso: ${formatMm(isoLen)}mm (30° · ×0.8165)`, DRAFT_COLORS.active, 4.2, '600', 'start', true));
+    includePoint(b, -42, stripY - 12);
+    includePoint(b, 42, stripY + 8);
+  }
+
+  if (opts.showMistake) {
+    body.push(
+      svgText(
+        0,
+        model.params.height + 10,
+        '⚠ Common mistake: scaling sphere radius by 0.8165 (spheres ALWAYS keep true radius R in Isometric Projection!)',
+        DRAFT_COLORS.mistake,
+        4.3,
+        '700',
+      ),
+    );
+  }
+
+  const modeLabel = model.params.useIsoScale ? 'Isometric Projection (×0.8165)' : 'Isometric View (True 1:1)';
+  return wrapSvg(
+    b,
+    body.join(''),
+    opts.showGrid,
+    modeLabel,
+    `Base ${formatMm(model.params.size)}mm → ${formatMm(model.effectiveSize)}mm  |  Scale = ${escapeXml(model.scaleFactor.toFixed(4))}`,
+    20,
+  );
+}

@@ -1,0 +1,191 @@
+{
+  "syllabus": {
+    "code": "GMEST103",
+    "scheme": "2024 Scheme (KTU)",
+    "title": "Engineering Graphics and Computer Aided Drawing",
+    "projection": "First-Angle Projection (BIS SP:46)"
+  },
+  "lessons": [
+    {
+      "id": "m1-points",
+      "module": "Module 1",
+      "moduleTitle": "Points & Lines",
+      "title": "Projection of Points (4 Quadrants)",
+      "mode": "point",
+      "summary": "See why a point's Front View and Top View sit on opposite or same sides of XY after HP rotates 90° clockwise.",
+      "defaults": { "label": "P", "x": 0, "y": 24, "z": 32 },
+      "steps": [
+        { "title": "Draw the XY reference line", "reason": "XY is the line of intersection between the Vertical Plane (VP) and Horizontal Plane (HP)." },
+        { "title": "Locate the vertical projector", "reason": "In orthographic projection, FV and TV of the same point ALWAYS lie on one line perpendicular to XY." },
+        { "title": "Plot Front View (p') using height from HP", "reason": "Heights above HP (+z) go above XY; depths below HP (−z) go below XY." },
+        { "title": "Plot Top View (p) using distance from VP", "reason": "After HP rotates 90° CW, in front of VP (+y) goes BELOW XY, while behind VP (−y) goes ABOVE XY." }
+      ],
+      "challenge": {
+        "prompt": "Place point P in the 3rd Quadrant: 20 mm below HP and 30 mm behind VP.",
+        "check": { "type": "point", "y": -30, "z": -20, "tolerance": 3 },
+        "hints": [
+          "Below HP means z is negative (−20 mm).",
+          "Behind VP means y is negative (−30 mm).",
+          "Notice that in 3rd Quadrant, TV appears ABOVE XY while FV appears BELOW XY!"
+        ]
+      },
+      "mistakes": [
+        "Drawing both FV and TV below XY for a 3rd Quadrant point.",
+        "Forgetting to mark prime notation (p') on the Front View.",
+        "Drawing the projector slightly slanted instead of strictly perpendicular to XY."
+      ],
+      "examTip": "Remember the quick rule: 1st (FV↑ TV↓), 2nd (both↑), 3rd (TV↑ FV↓), 4th (both↓)."
+    },
+    {
+      "id": "m1-lines",
+      "module": "Module 1",
+      "moduleTitle": "Points & Lines",
+      "title": "Lines Inclined to Both Planes & Traces",
+      "mode": "line",
+      "summary": "Construct true length, apparent lengths/angles (α, β), loci, and Horizontal/Vertical Traces (HT & VT) with the rotating-line method.",
+      "defaults": { "trueLength": 65, "thetaDeg": 30, "phiDeg": 40, "hA": 12, "dA": 15, "startX": -25 },
+      "steps": [
+        { "title": "Draw XY and plot end A (a' and a)", "reason": "Start from the known end heights above HP (zA) and distance in front of VP (yA)." },
+        { "title": "Draw True Length lines and loci of B", "reason": "Assume the line is parallel to VP to draw TL at θ (gives locus of b'), then parallel to HP to draw TL at φ (gives locus of b)." },
+        { "title": "Rotate apparent lengths onto the loci", "reason": "Project b₁' down to the horizontal from a, then arc to locus of b to locate true top view ab. Repeat for FV a'b'." },
+        { "title": "Extend views to find HT and VT traces", "reason": "Where extended FV hits XY (h), drop a perpendicular to extended TV to get HT. Where extended TV hits XY (v), project to extended FV to get VT." }
+      ],
+      "challenge": {
+        "prompt": "Set a 70 mm line inclined at θ = 30° to HP and φ = 45° to VP. Notice why FVL < TL and TVL < TL!",
+        "check": { "type": "line", "trueLength": 70, "thetaDeg": 30, "phiDeg": 45, "tolerance": 3 },
+        "hints": [
+          "Set True Length = 70 mm.",
+          "Set θ (inclination to HP) = 30° and φ (inclination to VP) = 45°.",
+          "Notice θ + φ = 75° ≤ 90°. For any valid line in 3D space, θ + φ can never exceed 90°!"
+        ]
+      },
+      "mistakes": [
+        "Drawing the apparent Front View a'b' at true angle θ instead of true length a'b₁'.",
+        "Violating the geometric constraint θ + φ ≤ 90°.",
+        "Mixing up h (on XY from FV) and v (on XY from TV) when locating HT and VT."
+      ],
+      "examTip": "In GMEST103 Module 1 (15 marks), always verify that a'b' and ab lie on the SAME vertical projector from end B!"
+    },
+    {
+      "id": "m2-solids",
+      "module": "Module 2",
+      "moduleTitle": "Projection of Solids",
+      "title": "Solids Inclined to Both HP & VP",
+      "mode": "solid",
+      "summary": "Explore prisms, pyramids, cylinders and cones with live 3D tilt, turn, First-Angle hidden lines, profile view, and BIS dimensions.",
+      "defaults": { "kind": "pyramid", "sides": 5, "baseSize": 28, "height": 56, "baseAngleDeg": 0, "tiltDeg": 35, "turnDeg": 25, "elevationZ": 0, "distanceY": 28 },
+      "steps": [
+        { "title": "Draw the XY reference line & label VP / HP", "reason": "First-Angle Projection places Front View on VP (above XY) and Top View on HP (below XY)." },
+        { "title": "Stage 1: Draw the simple Top View (true base shape)", "reason": "Begin with the axis perpendicular to HP so the base rests flat on HP and displays its true polygon/circle." },
+        { "title": "Project Stage 1 up to the Front View", "reason": "Draw vertical projectors perpendicular to XY to construct the initial elevation and mark height." },
+        { "title": "Stage 2 & 3: Tilt axis to HP (θ) and turn to VP (φ)", "reason": "Redraw the tilted elevation keeping base corner/edge on XY, then turn the top view to the apparent angle β." },
+        { "title": "Determine visible vs. hidden edges", "reason": "Edges bordering only back-facing surfaces are drawn dashed thin (hidden); outer contour edges are continuous thick." },
+        { "title": "Add BIS dimensions, axis lines & vertex labels", "reason": "Chain-thin center lines mark the axis, hidden vertices are enclosed in parentheses like (d), and true/apparent angles are labeled." }
+      ],
+      "challenge": {
+        "prompt": "Configure a Hexagonal Prism (6 sides) tilted so its axis makes θ = 45° with HP (tilt = 45°).",
+        "check": { "type": "solid", "kind": "prism", "sides": 6, "tiltDeg": 45, "tolerance": 4 },
+        "hints": [
+          "Switch Shape to Prism and set Sides = 6.",
+          "Remember: axis angle to HP θ = 90° − tilt from vertical, so tilt = 45° gives θ = 45°.",
+          "Toggle 'Hidden lines' ON to see which rear base edges turn dashed!"
+        ]
+      },
+      "mistakes": [
+        "Placing Front View below XY (that is Third-Angle, NOT First-Angle used in BIS / KTU).",
+        "Forgetting to draw hidden base edges dashed when viewing from top or front.",
+        "Drawing internal mesh lines on curved cylinders and cones instead of only the two outer silhouette generators."
+      ],
+      "examTip": "GMEST103 covers triangular, square, rectangular, pentagonal & hexagonal prisms/pyramids, cylinders, cones, and profile (side) views."
+    },
+    {
+      "id": "m3-sections",
+      "module": "Module 3",
+      "moduleTitle": "Sections & Development",
+      "title": "Section Planes & True Shape",
+      "mode": "section",
+      "summary": "Slice a vertical solid with an inclined cutting plane VT, lift the removed top cap in 3D, hatch the sectional TV, and project True Shape.",
+      "defaults": { "kind": "pyramid", "sides": 6, "baseSize": 28, "height": 62, "baseAngleDeg": 0, "cutHeight": 30, "cutAngleDeg": 35, "distanceY": 28 },
+      "steps": [
+        { "title": "Draw simple FV and TV of the vertical solid", "reason": "All GMEST103 Module 3 section problems start with the solid's axis perpendicular to HP." },
+        { "title": "Mark the cutting plane line VT in Front View", "reason": "A section plane perpendicular to VP appears as a single straight chain-thick line at angle θ to XY." },
+        { "title": "Project cut points down to Top View & hatch", "reason": "Intersection points along slant edges/generators drop vertically to TV and receive 45° thin continuous hatching." },
+        { "title": "Project the True Shape parallel to VT", "reason": "Because the cut face is inclined to HP, the hatched TV is foreshortened. Viewing perpendicular to VT reveals the True Shape!" }
+      ],
+      "challenge": {
+        "prompt": "Cut a Cone with a 40° section plane through height 28 mm to observe the elliptical true shape.",
+        "check": { "type": "section", "kind": "cone", "cutAngleDeg": 40, "cutHeight": 28, "tolerance": 4 },
+        "hints": [
+          "Change solid type to Cone.",
+          "Set Cut Angle θ = 40° and Cut Height h = 28 mm.",
+          "Drag the 'Lift removed top' slider to see the elliptical cut face clearly in 3D!"
+        ]
+      },
+      "mistakes": [
+        "Confusing the hatched Top View with the True Shape of the section.",
+        "Drawing section hatching lines too thick or curved instead of evenly spaced 45° thin lines.",
+        "Leaving the removed upper portion thick solid instead of thin construction lines."
+      ],
+      "examTip": "When the cutting plane makes an angle less than the cone's generator angle, the true shape is an ellipse!"
+    },
+    {
+      "id": "m3-dev",
+      "module": "Module 3",
+      "moduleTitle": "Sections & Development",
+      "title": "Surface Development (Unrolled Net)",
+      "mode": "development",
+      "summary": "Unroll cut prisms/cylinders (parallel-line method) and pyramids/cones (radial-line method) directly from the shared 3D intersection points.",
+      "defaults": { "kind": "cylinder", "sides": 4, "baseSize": 34, "height": 58, "baseAngleDeg": 0, "cutHeight": 32, "cutAngleDeg": 30, "distanceY": 28 },
+      "steps": [
+        { "title": "Choose parallel-line or radial-line method", "reason": "Prisms & cylinders unroll into rectangles (length = perimeter). Pyramids & cones unroll into sectors of radius = true slant length." },
+        { "title": "Lay out base perimeter or sector angle", "reason": "For a cylinder, total width is πD. For a cone, sector angle θ = (R / L) × 360°." },
+        { "title": "Transfer TRUE cut heights / slant lengths", "reason": "Every cut point height on the Front View transfers horizontally across to its matching fold line or generator." },
+        { "title": "Join cut points smoothly & darken retained edges", "reason": "Use straight lines for prisms/pyramids and a smooth continuous curve for cylinders/cones." }
+      ],
+      "challenge": {
+        "prompt": "Switch to a Square Pyramid (4 sides) and check its radial-line development net.",
+        "check": { "type": "development", "kind": "pyramid", "sides": 4, "tolerance": 1 },
+        "hints": [
+          "Change Shape to Pyramid with 4 sides.",
+          "Notice how each slant edge length uses TRUE length L = √(R² + H²), never the apparent length in FV!"
+        ]
+      },
+      "mistakes": [
+        "Using apparent slant edge length instead of true slant length L on a pyramid/cone.",
+        "Joining cut points on a cylinder with straight jagged segments instead of a smooth curve.",
+        "Forgetting to exclude through-hole problems (excluded in GMEST103 2024 scheme)."
+      ],
+      "examTip": "Draw the opening seam at the shortest vertical edge/generator for neat, symmetric examination diagrams."
+    },
+    {
+      "id": "m4-iso",
+      "module": "Module 4",
+      "moduleTitle": "Isometric Projection",
+      "title": "Isometric Projection vs. Isometric View",
+      "mode": "isometric",
+      "summary": "Compare exact Isometric Scale (×0.8165) against True View (×1.0) on prisms, pyramids, cones, cylinders, spheres, hemispheres, and combinations.",
+      "defaults": { "shape": "prism-sphere", "useIsoScale": true, "size": 46, "height": 58 },
+      "steps": [
+        { "title": "Set the 30° / 30° / 90° isometric axes", "reason": "Width and depth edges recede at 30° above the horizontal line; heights stay vertical." },
+        { "title": "Apply Isometric Scale (×0.8165) if asked for Projection", "reason": "In Isometric Projection, lengths along axes foreshorten by √(2/3) ≈ 0.8165. Isometric View uses true 1:1 dimensions." },
+        { "title": "Box-in irregular solids & circles (four-center ellipse)", "reason": "Pyramids, cones, and circular ends fit inside an isometric prism/rhombus before drawing arcs." },
+        { "title": "Keep TRUE radius R for spheres & curved hemispheres!", "reason": "A sphere's silhouette circle is unaffected by foreshortening, though its center sits at height R × 0.8165 above its resting plane." }
+      ],
+      "challenge": {
+        "prompt": "Select 'Prism + Sphere' and enable Isometric Projection (×0.8165) to verify the sphere rule.",
+        "check": { "type": "isometric", "shape": "prism-sphere", "useIsoScale": true, "tolerance": 1 },
+        "hints": [
+          "Choose Shape: Prism + Sphere.",
+          "Ensure 'Isometric Projection (×0.8165)' is turned ON.",
+          "Notice the sphere circle keeps its true radius R while the square prism edges shrink by 0.8165!"
+        ]
+      },
+      "mistakes": [
+        "Scaling a sphere's radius down by 0.8165 in Isometric Projection.",
+        "Mixing up Isometric Projection (uses isometric scale) and Isometric View (uses true scale).",
+        "Drawing circular tops as true circles instead of isometric ellipses."
+      ],
+      "examTip": "GMEST103 removed perspective and pictorial-to-orthographic conversion from ESE — Module 4 focuses purely on Isometric Projection (+ CAD in Lab/CIE)."
+    }
+  ]
+}
