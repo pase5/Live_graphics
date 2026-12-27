@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#587162" />
     <meta name="author" content="Pranav S" />
     <title>Live graphics — GMEST103</title>
@@ -88,9 +88,9 @@
       }
       .lg-loader-footer {
         position: absolute;
-        bottom: 18px;
-        left: 16px;
-        right: 16px;
+        bottom: max(18px, env(safe-area-inset-bottom));
+        left: max(14px, env(safe-area-inset-left));
+        right: max(14px, env(safe-area-inset-right));
         display: flex;
         align-items: center;
         justify-content: center;
@@ -99,6 +99,10 @@
         font-family: 'Inter', system-ui, -apple-system, sans-serif;
         font-size: 10.5px;
         color: rgba(236, 236, 230, 0.68);
+      }
+      @media (max-height: 460px) {
+        .lg-cube-spinner { scale: 0.78; }
+        .lg-loader-footer { bottom: max(10px, env(safe-area-inset-bottom)); font-size: 9.5px; gap: 4px 8px; }
       }
       .lg-loader-footer img {
         height: 12px;

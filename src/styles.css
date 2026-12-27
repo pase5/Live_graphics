@@ -173,6 +173,40 @@ html, body {
   min-width: 0;
 }
 
+.brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mobile-logo {
+  display: none;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.mobile-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mobile-quick-actions {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .brand-text {
   display: flex;
   flex-direction: column;
@@ -285,6 +319,25 @@ html, body {
 .circle-icon-btn.danger.active {
   background: var(--rose);
   color: #ffffff;
+}
+.circle-icon-btn:active,
+.stage-pill:active,
+.lesson-chip:active,
+.mobile-tab:active,
+.mini-btn:active,
+.rail-btn:active {
+  transform: scale(0.96);
+}
+.circle-icon-btn.sm {
+  width: 32px;
+  height: 32px;
+  box-shadow: none;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+.circle-icon-btn.sm svg {
+  width: 15px;
+  height: 15px;
 }
 .circle-icon-btn svg {
   width: 17px;
@@ -872,7 +925,36 @@ select {
   color: var(--charcoal);
 }
 
-/* ── Responsive Mobile Layout (Android Friendly) ── */
+.tab-both { display: none; }
+
+/* ── Large Desktop (≥ 1440px) ── */
+@media (min-width: 1440px) {
+  .workspace {
+    grid-template-columns: 320px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+/* ── Standard Laptop (1061px – 1320px) ── */
+@media (max-width: 1320px) and (min-width: 1061px) {
+  #app {
+    padding: 12px 12px 8px 10px;
+    gap: 10px 10px;
+  }
+  .workspace {
+    grid-template-columns: 270px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .panel-head {
+    padding: 10px 12px 8px;
+  }
+  .stage-pill {
+    padding: 6px 11px;
+    font-size: 11.5px;
+  }
+}
+
+/* ── Tablet & Narrow Desktop (≤ 1060px) ── */
 @media (max-width: 1060px) {
   #app {
     grid-template-columns: 1fr;
@@ -883,34 +965,225 @@ select {
       "mtabs"
       "main"
       "footer";
-    padding: 10px;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
     gap: 8px;
   }
   .icon-rail { display: none; }
+  .desktop-only { display: none; }
+  .mobile-logo { display: grid; place-items: center; }
+  .mobile-quick-actions { display: flex; }
   .topbar {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
     padding: 0;
   }
-  .brand-title { font-size: 17px; }
-  .header-actions {
-    overflow-x: auto;
-    scrollbar-width: none;
-    justify-content: space-between;
+  .brand-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 8px 10px 8px 12px;
+    box-shadow: var(--shadow-card);
   }
-  .header-actions::-webkit-scrollbar { display: none; }
-  .stage-pills { flex-shrink: 0; }
-  .stage-pill { padding: 6px 10px; font-size: 11.5px; }
-  .circle-icon-btn { display: none; }
-  .mobile-lesson-strip { grid-area: lessons; display: flex; }
-  .mobile-tabs { grid-area: mtabs; display: flex; }
+  .brand-row { gap: 7px; flex-wrap: nowrap; }
+  .brand-title { font-size: 16.5px; letter-spacing: -0.025em; }
+  .brand-lesson-badge { font-size: 10px; padding: 2px 8px; max-width: 140px; }
+  .brand-sub { font-size: 10.5px; max-width: 100%; }
+  .header-actions {
+    display: flex;
+    width: 100%;
+  }
+  .stage-pills {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 14px;
+    box-shadow: var(--shadow-card);
+    border: 1px solid var(--border);
+  }
+  .stage-pill {
+    padding: 7px 4px;
+    font-size: 11.5px;
+    min-height: 34px;
+    text-align: center;
+    border-radius: 11px;
+  }
+  .mobile-lesson-strip {
+    grid-area: lessons;
+    display: flex;
+    gap: 6px;
+    padding: 1px 2px;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+  }
+  .lesson-chip {
+    min-height: 32px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    box-shadow: 0 2px 8px rgba(24, 34, 28, 0.05);
+    border: 1px solid var(--border);
+  }
+  .mobile-tabs {
+    grid-area: mtabs;
+    display: flex;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    padding: 3px;
+  }
+  .mobile-tab {
+    min-height: 34px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tab-both { display: flex; }
   .workspace {
     grid-template-columns: 1fr;
     gap: 0;
   }
-  .panel { display: none; }
+  .workspace.tablet-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .panel { display: none; border-radius: 18px; }
   .panel.mobile-show { display: flex; flex: 1; }
+  .sidebar-body {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
   .hint-badge { display: none; }
-  .credits-bar { font-size: 10.5px; }
+  .panel-head {
+    padding: 10px 12px 8px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .panel-title { white-space: nowrap; flex-shrink: 0; font-size: 12.5px; }
+  .panel-head .chip-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    min-width: 0;
+    padding-right: 4px;
+  }
+  .panel-head .chip-group::-webkit-scrollbar { display: none; }
+  .panel-head .mini-btn { white-space: nowrap; flex-shrink: 0; min-height: 30px; }
+  .credits-bar { font-size: 10.5px; gap: 4px 8px; padding: 2px 4px 0; }
+}
+
+/* ── Phones (≤ 720px) ── */
+@media (max-width: 720px) {
+  #app {
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(7px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+  .tab-both { display: none; }
+  .stage-num { display: none; }
+  .workspace.tablet-split {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .brand-bar { padding: 7px 9px 7px 10px; border-radius: 16px; }
+  .mobile-logo { width: 26px; height: 26px; }
+  .brand-title { font-size: 15.5px; }
+  .brand-lesson-badge { display: none; }
+  .brand-sub { font-size: 10px; }
+  .stage-pills { border-radius: 12px; padding: 3px; }
+  .stage-pill { padding: 6px 2px; font-size: 11px; min-height: 32px; border-radius: 9px; }
+  .lesson-chip { min-height: 30px; padding: 4px 10px; font-size: 11px; }
+  .mobile-tabs { border-radius: 12px; padding: 3px; }
+  .mobile-tab { min-height: 32px; font-size: 11.5px; border-radius: 9px; }
+  .panel { border-radius: 16px; }
+  .viewport-wrap { margin: 0 8px 8px; border-radius: 14px; }
+  .sheet-wrap { margin: 0 8px; border-radius: 14px; padding: 4px; }
+  .unfold-dock {
+    max-width: none;
+    width: 100%;
+    padding: 5px 8px 5px 5px;
+    gap: 6px;
+  }
+  /* Larger touch-friendly sliders on phones */
+  input[type="range"] { height: 6px; }
+  input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; }
+  input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; }
+  .seg-btn { min-height: 34px; font-size: 11px; }
+  .mini-btn { min-height: 31px; padding: 4px 10px; }
+  /* Stack step controls cleanly below step text on phones */
+  .step-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin: 7px 8px 0;
+    padding: 9px 10px;
+  }
+  .step-controls {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .step-controls .mini-btn {
+    justify-content: center;
+    text-align: center;
+  }
+  .legend-row {
+    gap: 6px 10px;
+    padding: 7px 12px 9px;
+    font-size: 10px;
+  }
+  .credits-bar {
+    font-size: 10px;
+    gap: 3px 7px;
+  }
+  .credits-bar > a:not(.credits-logo-badge) {
+    font-size: 9.5px;
+  }
+  .credits-logo-badge {
+    padding: 2px 7px;
+  }
+  .credits-logo-badge img {
+    height: 11px;
+  }
+}
+
+/* ── Very Small Phones (≤ 400px) ── */
+@media (max-width: 400px) {
+  .brand-title { font-size: 15.5px; }
+  .brand-sub { display: none; }
+  .mobile-tab { font-size: 11px; padding: 6px 4px; }
+  .hero-stat-value { font-size: 17px; }
+  .hero-spark { width: 52px; height: 28px; }
+  .credits-sep { display: none; }
+  .credits-bar { gap: 4px 8px; }
+}
+
+/* ── Short Landscape Phones (max-height: 520px) ── */
+@media (max-height: 520px) and (orientation: landscape) {
+  #app {
+    gap: 5px;
+    padding:
+      max(5px, env(safe-area-inset-top))
+      max(8px, env(safe-area-inset-right))
+      max(5px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+  }
+  .brand-sub, .legend-row, .credits-bar { display: none; }
+  .topbar { flex-direction: row; align-items: center; gap: 10px; }
+  .brand-title { font-size: 15px; }
+  .stage-pill { padding: 4px 9px; min-height: 28px; font-size: 10.5px; }
+  .lesson-chip { padding: 4px 9px; min-height: 28px; font-size: 10.5px; }
+  .mobile-tab { padding: 4px 6px; min-height: 28px; font-size: 11px; }
+  .panel-head { padding: 6px 10px 5px; }
 }

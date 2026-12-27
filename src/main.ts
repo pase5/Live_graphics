@@ -17,7 +17,7 @@ import './styles.css';
 
 type LessonMode = 'point' | 'line' | 'solid' | 'section' | 'development' | 'isometric';
 type Stage = 'explore' | 'watch' | 'draw' | 'try' | 'check';
-type MobileTab = '3d' | '2d' | 'controls';
+type MobileTab = 'both' | '3d' | '2d' | 'controls';
 
 interface LessonStep {
   title: string;
@@ -47,7 +47,7 @@ const LESSONS = curriculum.lessons as LessonDef[];
 const state = {
   lessonId: 'm2-solids',
   stage: 'explore' as Stage,
-  mobileTab: '3d' as MobileTab,
+  mobileTab: (window.innerWidth > 720 && window.innerWidth <= 1060 ? 'both' : '3d') as MobileTab,
   // Display flags
   showGrid: true,
   showHidden: true,
@@ -113,18 +113,18 @@ const LESSON_ICONS: Record<string, string> = {
   'm4-iso': '<path d="M12 3 4 8v8l8 5 8-5V8l-8-5z"/><path d="M4 8l8 4 8-4M12 12v9"/>',
 };
 
+const STARBURST_SVG = `<svg viewBox="0 0 40 40" width="38" height="38" fill="none" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => {
+  const a = i * 30;
+  const len = i % 2 === 0 ? 11 : 7.5;
+  return `<rect x="18.6" y="${(4 + (11 - len)).toFixed(1)}" width="2.8" height="${len}" rx="1.4" fill="${i % 2 === 0 ? '#455b4e' : '#748c7e'}" transform="rotate(${a} 20 20)"/>`;
+}).join('')}</svg>`;
+
 // Mount skeleton HTML
 const appEl = document.querySelector<HTMLDivElement>('#app')!;
 appEl.innerHTML = `
   <aside class="icon-rail" aria-label="Modules">
     <div class="rail-logo" title="Live graphics">
-      <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
-        ${Array.from({ length: 12 }, (_, i) => {
-          const a = i * 30;
-          const len = i % 2 === 0 ? 11 : 7.5;
-          return `<rect x="18.6" y="${(4 + (11 - len)).toFixed(1)}" width="2.8" height="${len}" rx="1.4" fill="${i % 2 === 0 ? '#455b4e' : '#748c7e'}" transform="rotate(${a} 20 20)"/>`;
-        }).join('')}
-      </svg>
+      ${STARBURST_SVG}
     </div>
     <div class="rail-pill">
       <div class="rail-group" id="railNav"></div>
@@ -141,25 +141,41 @@ appEl.innerHTML = `
   </aside>
 
   <header class="topbar">
-    <div class="brand-text">
-      <div class="brand-row">
-        <span class="brand-title">Live graphics</span>
-        <span class="brand-lesson-badge" id="headerTitle">Solids</span>
+    <div class="brand-bar">
+      <div class="brand-identity">
+        <div class="mobile-logo" aria-hidden="true">${STARBURST_SVG}</div>
+        <div class="brand-text">
+          <div class="brand-row">
+            <span class="brand-title">Live graphics</span>
+            <span class="brand-lesson-badge" id="headerTitle">Solids</span>
+          </div>
+          <span class="brand-sub" id="stageSummary">${curriculum.syllabus.code} · ${curriculum.syllabus.scheme} · First-Angle</span>
+        </div>
       </div>
-      <span class="brand-sub" id="stageSummary">${curriculum.syllabus.code} · ${curriculum.syllabus.scheme} · First-Angle</span>
+      <div class="mobile-quick-actions">
+        <button class="circle-icon-btn sm" id="mobResetBtn" title="Reset lesson" aria-label="Reset">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <button class="circle-icon-btn sm" id="mobExportBtn" title="Export SVG" aria-label="Export SVG">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        </button>
+        <button class="circle-icon-btn sm danger" id="mobMistakeBtn" title="Toggle mistakes" aria-label="Mistakes">
+          <svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+        </button>
+      </div>
     </div>
     <div class="header-actions">
       <div class="stage-pills" id="stagePills" role="tablist" aria-label="Lesson stages">
-        <button class="stage-pill" data-stage="explore">1. Explore</button>
-        <button class="stage-pill" data-stage="watch">2. Watch</button>
-        <button class="stage-pill" data-stage="draw">3. Draw</button>
-        <button class="stage-pill" data-stage="try">4. Try</button>
-        <button class="stage-pill" data-stage="check">5. Check</button>
+        <button class="stage-pill" data-stage="explore"><span class="stage-num">1. </span>Explore</button>
+        <button class="stage-pill" data-stage="watch"><span class="stage-num">2. </span>Watch</button>
+        <button class="stage-pill" data-stage="draw"><span class="stage-num">3. </span>Draw</button>
+        <button class="stage-pill" data-stage="try"><span class="stage-num">4. </span>Try</button>
+        <button class="stage-pill" data-stage="check"><span class="stage-num">5. </span>Check</button>
       </div>
-      <button class="circle-icon-btn" id="headerGridBtn" title="Toggle grid paper" aria-label="Toggle grid">
+      <button class="circle-icon-btn desktop-only" id="headerGridBtn" title="Toggle grid paper" aria-label="Toggle grid">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
       </button>
-      <button class="circle-icon-btn danger" id="headerMistakeBtn" title="Toggle common mistake overlay" aria-label="Common mistakes">
+      <button class="circle-icon-btn danger desktop-only" id="headerMistakeBtn" title="Toggle common mistake overlay" aria-label="Common mistakes">
         <svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
       </button>
     </div>
@@ -168,6 +184,7 @@ appEl.innerHTML = `
   <nav class="mobile-lesson-strip" id="lessonNav" aria-label="Lessons"></nav>
 
   <div class="mobile-tabs" id="mobileTabs">
+    <button class="mobile-tab tab-both" data-tab="both">3D + 2D</button>
     <button class="mobile-tab" data-tab="3d">3D Model</button>
     <button class="mobile-tab" data-tab="2d">2D Drawing</button>
     <button class="mobile-tab" data-tab="controls">Controls</button>
@@ -309,14 +326,14 @@ function selectStage(stage: Stage): void {
   if (stage === 'watch' && lesson.mode !== 'isometric') {
     viewport.setUnfoldProgress(0);
     viewport.animateUnfoldTo(1, 2800);
-    if (window.innerWidth <= 960) state.mobileTab = '3d';
+    if (window.innerWidth <= 720) state.mobileTab = '3d';
   } else if (stage === 'draw') {
     state.drawStep = 1;
-    if (window.innerWidth <= 960) state.mobileTab = '2d';
+    if (window.innerWidth <= 720) state.mobileTab = '2d';
   } else if (stage === 'try') {
-    if (window.innerWidth <= 960) state.mobileTab = 'controls';
+    if (window.innerWidth <= 720) state.mobileTab = 'controls';
   } else if (stage === 'check') {
-    if (window.innerWidth <= 960) state.mobileTab = '2d';
+    if (window.innerWidth <= 720) state.mobileTab = '2d';
   }
   renderAll();
 }
@@ -330,6 +347,7 @@ function applyToolbarState(): void {
   document.getElementById('btnMistake')!.classList.toggle('active', state.showMistake);
   document.getElementById('headerGridBtn')?.classList.toggle('active', state.showGrid);
   document.getElementById('headerMistakeBtn')?.classList.toggle('active', state.showMistake);
+  document.getElementById('mobMistakeBtn')?.classList.toggle('active', state.showMistake);
 
   const lesson = currentLesson();
   unfoldDock.style.display = lesson.mode === 'isometric' ? 'none' : 'flex';
@@ -340,10 +358,16 @@ function applyToolbarState(): void {
   (document.getElementById('btnProj') as HTMLButtonElement).style.display = isSolid ? '' : 'none';
   (document.getElementById('btnHidden') as HTMLButtonElement).style.display = isSolid ? '' : 'none';
 
-  // Mobile visibility
-  document.getElementById('panel3d')!.classList.toggle('mobile-show', state.mobileTab === '3d');
-  document.getElementById('panel2d')!.classList.toggle('mobile-show', state.mobileTab === '2d');
+  // Mobile / tablet visibility
+  const w = window.innerWidth;
+  if (w <= 720 && state.mobileTab === 'both') {
+    state.mobileTab = '3d';
+  }
+  const showBoth = w > 720 && w <= 1060 && state.mobileTab === 'both';
+  document.getElementById('panel3d')!.classList.toggle('mobile-show', showBoth || state.mobileTab === '3d');
+  document.getElementById('panel2d')!.classList.toggle('mobile-show', showBoth || state.mobileTab === '2d');
   document.getElementById('controlsPanel')!.classList.toggle('mobile-show', state.mobileTab === 'controls');
+  document.querySelector('.workspace')!.classList.toggle('tablet-split', showBoth);
   mobileTabsEl.querySelectorAll('.mobile-tab').forEach((btn) => {
     btn.classList.toggle('active', (btn as HTMLElement).dataset.tab === state.mobileTab);
   });
@@ -975,6 +999,7 @@ playUnfoldBtn.addEventListener('click', () => {
 
 document.getElementById('resetBtn')!.addEventListener('click', () => selectLesson(state.lessonId));
 document.getElementById('railResetBtn')?.addEventListener('click', () => selectLesson(state.lessonId));
+document.getElementById('mobResetBtn')?.addEventListener('click', () => selectLesson(state.lessonId));
 
 const wireChip = (id: string, key: 'showGrid' | 'showHidden' | 'showDimensions' | 'showProjectors' | 'showProfileView' | 'showMistake') => {
   document.getElementById(id)?.addEventListener('click', () => {
@@ -992,6 +1017,7 @@ wireChip('btnProfile', 'showProfileView');
 wireChip('btnMistake', 'showMistake');
 wireChip('headerGridBtn', 'showGrid');
 wireChip('headerMistakeBtn', 'showMistake');
+wireChip('mobMistakeBtn', 'showMistake');
 
 const exportSvg = () => {
   const svgEl = svgContainerEl.querySelector('svg');
@@ -1006,6 +1032,19 @@ const exportSvg = () => {
 };
 document.getElementById('btnExport')!.addEventListener('click', exportSvg);
 document.getElementById('railExportBtn')?.addEventListener('click', exportSvg);
+document.getElementById('mobExportBtn')?.addEventListener('click', exportSvg);
+
+// Keep responsive tablet/phone panel layout consistent across rotations & resizes
+let lastWidthBucket = window.innerWidth <= 720 ? 'phone' : window.innerWidth <= 1060 ? 'tablet' : 'desktop';
+window.addEventListener('resize', () => {
+  const bucket = window.innerWidth <= 720 ? 'phone' : window.innerWidth <= 1060 ? 'tablet' : 'desktop';
+  if (bucket !== lastWidthBucket) {
+    lastWidthBucket = bucket;
+    if (bucket === 'tablet') state.mobileTab = 'both';
+    else if (bucket === 'phone' && state.mobileTab === 'both') state.mobileTab = '3d';
+    applyToolbarState();
+  }
+});
 
 // Boot directly on Module 2 Solids (classic interactive centerpiece)
 const bootStart = performance.now();
