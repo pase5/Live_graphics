@@ -5,21 +5,21 @@
 import type { Vec2 } from '../math/projection.ts';
 
 export const DRAFT_COLORS = {
-  paper: '#fcfbf8',
-  gridMinor: '#ece9e1',
-  gridMajor: '#dedad0',
-  visible: '#0f172a',
-  active: '#2563eb',
-  hidden: '#475569',
-  axis: '#b45309',
-  projector: '#64748b',
-  vp: '#2563eb',
-  hp: '#0d9488',
-  dim: '#9a3412',
-  section: '#dc2626',
-  hatch: '#0f766e',
-  mistake: '#dc2626',
-  textMuted: '#64748b',
+  paper: '#fcfcf9',
+  gridMinor: '#ecebe4',
+  gridMajor: '#deddd5',
+  visible: '#181a1b',
+  active: '#455b4e',
+  hidden: '#525955',
+  axis: '#946b3c',
+  projector: '#787e7a',
+  vp: '#2d5864',
+  hp: '#4e6d5b',
+  dim: '#8a6537',
+  section: '#b54a45',
+  hatch: '#587162',
+  mistake: '#b54a45',
+  textMuted: '#787e7a',
 };
 
 export interface SvgBounds {

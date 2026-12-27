@@ -203,12 +203,12 @@ export function buildIsoModel(params: IsoParams): IsoModel {
   switch (params.shape) {
     case 'cube':
       segments.push(...buildIsoBox(s, s, s, 0, sf));
-      primitives3D.push({ kind: 'box', size: s, height: s, zOffset: 0, color: '#3b82f6' });
+      primitives3D.push({ kind: 'box', size: s, height: s, zOffset: 0, color: '#587162' });
       break;
 
     case 'prism-square':
       segments.push(...buildIsoBox(s, s, h, 0, sf));
-      primitives3D.push({ kind: 'box', size: s, height: h, zOffset: 0, color: '#3b82f6' });
+      primitives3D.push({ kind: 'box', size: s, height: h, zOffset: 0, color: '#587162' });
       break;
 
     case 'pyramid-square': {
@@ -233,18 +233,18 @@ export function buildIsoModel(params: IsoParams): IsoModel {
         { p1: b[2], p2: apex, style: 'hidden' },
         { p1: projectIso({ x: 0, y: 0, z: 0 }, sf), p2: apex, style: 'axis' },
       );
-      primitives3D.push({ kind: 'pyramid', size: s, height: h, zOffset: 0, color: '#0ea5e9' });
+      primitives3D.push({ kind: 'pyramid', size: s, height: h, zOffset: 0, color: '#6b8375' });
       break;
     }
 
     case 'cylinder':
       addIsoCylinder(s / 2, h, 0);
-      primitives3D.push({ kind: 'cylinder', size: s, height: h, zOffset: 0, color: '#0d9488' });
+      primitives3D.push({ kind: 'cylinder', size: s, height: h, zOffset: 0, color: '#4c6758' });
       break;
 
     case 'cone':
       addIsoCone(s / 2, h, 0);
-      primitives3D.push({ kind: 'cone', size: s, height: h, zOffset: 0, color: '#f59e0b' });
+      primitives3D.push({ kind: 'cone', size: s, height: h, zOffset: 0, color: '#c09863' });
       break;
 
     case 'sphere': {
@@ -268,7 +268,7 @@ export function buildIsoModel(params: IsoParams): IsoModel {
         p2: center,
         style: 'axis',
       });
-      primitives3D.push({ kind: 'sphere', size: s, height: s, zOffset: 0, color: '#6366f1' });
+      primitives3D.push({ kind: 'sphere', size: s, height: s, zOffset: 0, color: '#3b5861' });
       break;
     }
 
@@ -286,7 +286,7 @@ export function buildIsoModel(params: IsoParams): IsoModel {
         p2: center,
         style: 'axis',
       });
-      primitives3D.push({ kind: 'hemisphere', size: s, height: R, zOffset: 0, color: '#8b5cf6' });
+      primitives3D.push({ kind: 'hemisphere', size: s, height: R, zOffset: 0, color: '#6e7e75' });
       break;
     }
 
@@ -303,8 +303,8 @@ export function buildIsoModel(params: IsoParams): IsoModel {
         style: 'axis',
       });
       primitives3D.push(
-        { kind: 'box', size: s, height: slabH, zOffset: 0, color: '#3b82f6' },
-        { kind: 'sphere', size: R * 2, height: R * 2, zOffset: slabH, color: '#f59e0b' },
+        { kind: 'box', size: s, height: slabH, zOffset: 0, color: '#587162' },
+        { kind: 'sphere', size: R * 2, height: R * 2, zOffset: slabH, color: '#c49a62' },
       );
       break;
     }
@@ -317,8 +317,8 @@ export function buildIsoModel(params: IsoParams): IsoModel {
       segments.push(...buildIsoBox(s, s, slabH, 0, sf));
       addIsoCylinder(cylD / 2, cylH, slabH);
       primitives3D.push(
-        { kind: 'box', size: s, height: slabH, zOffset: 0, color: '#3b82f6' },
-        { kind: 'cylinder', size: cylD, height: cylH, zOffset: slabH, color: '#0d9488' },
+        { kind: 'box', size: s, height: slabH, zOffset: 0, color: '#587162' },
+        { kind: 'cylinder', size: cylD, height: cylH, zOffset: slabH, color: '#36545d' },
       );
       break;
     }

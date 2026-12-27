@@ -104,30 +104,65 @@ function currentLesson(): LessonDef {
   return LESSONS.find((l) => l.id === state.lessonId) ?? LESSONS[0];
 }
 
+const LESSON_ICONS: Record<string, string> = {
+  'm1-points': '<circle cx="12" cy="12" r="3"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+  'm1-lines': '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M7.6 16.4 16.4 7.6"/>',
+  'm2-solids': '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z"/><path d="M12 12 20 7.5M12 12v9M12 12 4 7.5"/>',
+  'm3-sections': '<path d="M12 3 5 19h14L12 3z"/><path d="M3 13.5 21 9" stroke-dasharray="2.5 2"/>',
+  'm3-dev': '<rect x="3" y="7" width="6" height="10" rx="1"/><rect x="9" y="7" width="6" height="10" rx="1"/><rect x="15" y="7" width="6" height="10" rx="1"/>',
+  'm4-iso': '<path d="M12 3 4 8v8l8 5 8-5V8l-8-5z"/><path d="M4 8l8 4 8-4M12 12v9"/>',
+};
+
 // Mount skeleton HTML
 const appEl = document.querySelector<HTMLDivElement>('#app')!;
 appEl.innerHTML = `
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark">3D</div>
-      <div class="brand-text">
-        <span class="brand-title">Engineering Graphics Class</span>
-        <span class="brand-sub">${curriculum.syllabus.code} · ${curriculum.syllabus.scheme} · First-Angle</span>
+  <aside class="icon-rail" aria-label="Modules">
+    <div class="rail-logo" title="3D Engineering Graphics">
+      <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
+        ${Array.from({ length: 12 }, (_, i) => {
+          const a = i * 30;
+          const len = i % 2 === 0 ? 11 : 7.5;
+          return `<rect x="18.6" y="${(4 + (11 - len)).toFixed(1)}" width="2.8" height="${len}" rx="1.4" fill="${i % 2 === 0 ? '#455b4e' : '#748c7e'}" transform="rotate(${a} 20 20)"/>`;
+        }).join('')}
+      </svg>
+    </div>
+    <div class="rail-pill">
+      <div class="rail-group" id="railNav"></div>
+      <div class="rail-group">
+        <button class="rail-btn" id="railResetBtn" title="Reset lesson parameters" aria-label="Reset">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <button class="rail-btn" id="railExportBtn" title="Export 2D SVG" aria-label="Export SVG">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        </button>
+        <a class="rail-avatar" href="https://pranavs.online" target="_blank" rel="noopener noreferrer" title="Made by Pranav S">PS</a>
       </div>
     </div>
-    <nav class="lesson-select-row" id="lessonNav" aria-label="Lessons"></nav>
+  </aside>
+
+  <header class="topbar">
+    <div class="brand-text">
+      <span class="brand-title" id="headerTitle">Engineering Graphics</span>
+      <span class="brand-sub" id="stageSummary">${curriculum.syllabus.code} · ${curriculum.syllabus.scheme} · First-Angle</span>
+    </div>
+    <div class="header-actions">
+      <div class="stage-pills" id="stagePills" role="tablist" aria-label="Lesson stages">
+        <button class="stage-pill" data-stage="explore">1. Explore</button>
+        <button class="stage-pill" data-stage="watch">2. Watch</button>
+        <button class="stage-pill" data-stage="draw">3. Draw</button>
+        <button class="stage-pill" data-stage="try">4. Try</button>
+        <button class="stage-pill" data-stage="check">5. Check</button>
+      </div>
+      <button class="circle-icon-btn" id="headerGridBtn" title="Toggle grid paper" aria-label="Toggle grid">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+      </button>
+      <button class="circle-icon-btn danger" id="headerMistakeBtn" title="Toggle common mistake overlay" aria-label="Common mistakes">
+        <svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      </button>
+    </div>
   </header>
 
-  <div class="stage-bar">
-    <div class="stage-pills" id="stagePills" role="tablist" aria-label="Lesson stages">
-      <button class="stage-pill" data-stage="explore">1. Explore</button>
-      <button class="stage-pill" data-stage="watch">2. Watch</button>
-      <button class="stage-pill" data-stage="draw">3. Draw</button>
-      <button class="stage-pill" data-stage="try">4. Try</button>
-      <button class="stage-pill" data-stage="check">5. Check</button>
-    </div>
-    <div class="stage-summary" id="stageSummary"></div>
-  </div>
+  <nav class="mobile-lesson-strip" id="lessonNav" aria-label="Lessons"></nav>
 
   <div class="mobile-tabs" id="mobileTabs">
     <button class="mobile-tab" data-tab="3d">3D Model</button>
@@ -138,7 +173,7 @@ appEl.innerHTML = `
   <main class="workspace">
     <aside class="panel" id="controlsPanel">
       <div class="panel-head">
-        <span class="panel-title"><span class="dot amber"></span><span id="controlsTitle">Parameters</span></span>
+        <span class="panel-title"><span class="dot sand"></span><span id="controlsTitle">Parameters</span></span>
         <button class="mini-btn" id="resetBtn">Reset</button>
       </div>
       <div class="sidebar-body" id="sidebarBody"></div>
@@ -146,7 +181,7 @@ appEl.innerHTML = `
 
     <section class="panel" id="panel3d">
       <div class="panel-head">
-        <span class="panel-title"><span class="dot blue"></span>3D Model & Planes</span>
+        <span class="panel-title"><span class="dot slate"></span>3D Model & Planes</span>
         <div class="chip-group">
           <button class="mini-btn" data-cam="iso">Iso</button>
           <button class="mini-btn" data-cam="front">Front</button>
@@ -170,7 +205,7 @@ appEl.innerHTML = `
 
     <section class="panel" id="panel2d">
       <div class="panel-head">
-        <span class="panel-title"><span class="dot teal"></span>2D SVG Sheet (BIS)</span>
+        <span class="panel-title"><span class="dot sage"></span>2D Drafting Sheet</span>
         <div class="chip-group">
           <button class="mini-btn" id="btnGrid">Grid</button>
           <button class="mini-btn" id="btnHidden">Hidden</button>
@@ -204,6 +239,8 @@ appEl.innerHTML = `
   </footer>
 `;
 
+const railNavEl = document.getElementById('railNav')!;
+const headerTitleEl = document.getElementById('headerTitle')!;
 const lessonNavEl = document.getElementById('lessonNav')!;
 const stagePillsEl = document.getElementById('stagePills')!;
 const stageSummaryEl = document.getElementById('stageSummary')!;
@@ -285,6 +322,8 @@ function applyToolbarState(): void {
   document.getElementById('btnProj')!.classList.toggle('active', state.showProjectors);
   document.getElementById('btnProfile')!.classList.toggle('active', state.showProfileView);
   document.getElementById('btnMistake')!.classList.toggle('active', state.showMistake);
+  document.getElementById('headerGridBtn')?.classList.toggle('active', state.showGrid);
+  document.getElementById('headerMistakeBtn')?.classList.toggle('active', state.showMistake);
 
   const lesson = currentLesson();
   unfoldDock.style.display = lesson.mode === 'isometric' ? 'none' : 'flex';
@@ -305,6 +344,18 @@ function applyToolbarState(): void {
 }
 
 function renderTopChrome(): void {
+  const cur = currentLesson();
+  headerTitleEl.textContent = cur.title.split('(')[0].trim();
+
+  railNavEl.innerHTML = LESSONS.map(
+    (l) => `<button class="rail-btn ${l.id === state.lessonId ? 'active' : ''}" data-lesson="${l.id}" title="${l.module}: ${l.title}" aria-label="${l.title}">
+      <svg viewBox="0 0 24 24">${LESSON_ICONS[l.id] ?? '<circle cx="12" cy="12" r="5"/>'}</svg>
+    </button>`,
+  ).join('');
+  railNavEl.querySelectorAll('.rail-btn').forEach((btn) => {
+    btn.addEventListener('click', () => selectLesson((btn as HTMLElement).dataset.lesson!));
+  });
+
   lessonNavEl.innerHTML = LESSONS.map(
     (l) => `<button class="lesson-chip ${l.id === state.lessonId ? 'active' : ''}" data-lesson="${l.id}">
       <span class="mod-tag">${l.module.replace('Module ', 'M')}</span>${l.title.split('(')[0].trim()}
@@ -317,7 +368,7 @@ function renderTopChrome(): void {
   stagePillsEl.querySelectorAll('.stage-pill').forEach((btn) => {
     btn.classList.toggle('active', (btn as HTMLElement).dataset.stage === state.stage);
   });
-  stageSummaryEl.textContent = currentLesson().summary;
+  stageSummaryEl.textContent = `${curriculum.syllabus.code} · ${cur.module} · ${cur.summary}`;
 }
 
 function renderVisuals(): void {
@@ -525,10 +576,57 @@ function renderSidebar(): void {
 
   const parts: string[] = [];
 
+  // Signature Sage-Gradient Hero Readout Card (inspired by reference Activity card)
+  let heroLabel = 'Axis ∠HP (θ)';
+  let heroVal = '55°';
+  let heroSub = `${lesson.module} · First-Angle`;
+  if (lesson.mode === 'point') {
+    const pm = buildPointModel(state.point);
+    heroLabel = 'Location';
+    heroVal = pm.quadrant.replace(' Quadrant', '');
+    heroSub = pm.description;
+  } else if (lesson.mode === 'line') {
+    const lm = buildLineModel(state.line);
+    heroLabel = 'True Length (TL)';
+    heroVal = `${formatMm(state.line.trueLength)} mm`;
+    heroSub = `θ=${formatDeg(state.line.thetaDeg)} · φ=${formatDeg(lm.effectivePhiDeg)}`;
+  } else if (lesson.mode === 'solid') {
+    const sm = buildSolid(state.solid);
+    heroLabel = 'Axis ∠HP (θ)';
+    heroVal = formatDeg(sm.axisAngleHP);
+    heroSub = `True ∠VP φ=${formatDeg(sm.axisTrueVP)} · H=${formatMm(state.solid.height)} mm`;
+  } else if (lesson.mode === 'section' || lesson.mode === 'development') {
+    const secM = buildSectionModel(state.section);
+    heroLabel = lesson.mode === 'development' ? 'Dev Method' : 'True Shape Cut';
+    heroVal = lesson.mode === 'development'
+      ? (secM.devMethod === 'parallel' ? 'Parallel' : 'Radial')
+      : `${formatMm(secM.trueShapeLength)}×${formatMm(secM.trueShapeWidth)}`;
+    heroSub = `Cut θ=${formatDeg(state.section.cutAngleDeg)} · h=${formatMm(state.section.cutHeight)} mm`;
+  } else {
+    const im = buildIsoModel(state.iso);
+    heroLabel = state.iso.useIsoScale ? 'Iso Projection' : 'Iso View (1:1)';
+    heroVal = `×${im.scaleFactor.toFixed(4)}`;
+    heroSub = `Edge ${formatMm(state.iso.size)} → ${formatMm(im.effectiveSize)} mm`;
+  }
+
+  parts.push(`
+    <div class="hero-stat-card">
+      <div>
+        <div class="hero-stat-label">${heroLabel}</div>
+        <div class="hero-stat-value">${heroVal}</div>
+        <div class="hero-stat-sub">${heroSub}</div>
+      </div>
+      <svg class="hero-spark" viewBox="0 0 68 36" fill="none" aria-hidden="true">
+        <path d="M4 28 C14 28, 16 10, 26 12 C36 14, 34 30, 44 26 C52 23, 55 8, 64 9" stroke="rgba(255,255,255,0.88)" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="64" cy="9" r="3" fill="#ffffff"/>
+      </svg>
+    </div>
+  `);
+
   // Stage-specific top callout card
   if (state.stage === 'watch') {
     parts.push(`
-      <div class="section-card blue">
+      <div class="section-card sage">
         <div class="card-heading">Watch: Unfold Reference Planes</div>
         <p class="note-p">Press <b>Unfold</b> on the 3D viewport to shoot perpendicular projectors onto VP & HP, then hinge HP downward 90° around the XY line to match the 2D drawing sheet.</p>
         <div class="chip-group">
@@ -539,9 +637,9 @@ function renderSidebar(): void {
     `);
   } else if (state.stage === 'draw') {
     parts.push(`
-      <div class="section-card blue">
+      <div class="section-card slate">
         <div class="card-heading">Draw: Step-by-Step Guide</div>
-        <p class="note-p">Use <b>Prev / Next / Auto</b> below the 2D SVG sheet to construct the drawing one stage at a time. Current step is highlighted in blueprint blue.</p>
+        <p class="note-p">Use <b>Prev / Next / Auto</b> below the 2D SVG sheet to construct the drawing one stage at a time. Current step is highlighted in forest sage.</p>
         <div class="chip-group">
           ${lesson.steps.map((_, i) => `<button class="mini-btn ${state.drawStep === i + 1 ? 'active' : ''}" data-stepjump="${i + 1}">${i + 1}</button>`).join('')}
         </div>
@@ -549,7 +647,7 @@ function renderSidebar(): void {
     `);
   } else if (state.stage === 'try') {
     parts.push(`
-      <div class="section-card ${state.tryStatus === 'pass' ? 'green' : 'amber'}">
+      <div class="section-card ${state.tryStatus === 'pass' ? 'sage' : 'sand'}">
         <div class="card-heading">Try: Guided Challenge</div>
         <p class="note-p"><b>Task:</b> ${lesson.challenge.prompt}</p>
         <div class="chip-group">
@@ -558,20 +656,20 @@ function renderSidebar(): void {
             Hint (${state.hintsRevealed}/${lesson.challenge.hints.length})
           </button>
         </div>
-        ${state.tryFeedback ? `<p class="note-p" style="font-weight:600;color:${state.tryStatus === 'pass' ? '#166534' : '#9a3412'}">${state.tryFeedback}</p>` : ''}
+        ${state.tryFeedback ? `<p class="note-p" style="font-weight:600;color:${state.tryStatus === 'pass' ? '#3d5a4b' : '#8a6537'}">${state.tryFeedback}</p>` : ''}
         ${state.hintsRevealed > 0 ? `<ul class="hint-list">${lesson.challenge.hints.slice(0, state.hintsRevealed).map((h) => `<li>${h}</li>`).join('')}</ul>` : ''}
       </div>
     `);
   } else if (state.stage === 'check') {
     parts.push(`
-      <div class="section-card red">
+      <div class="section-card rose">
         <div class="card-heading">Check: Common Mistakes</div>
         <ul class="mistake-list">${lesson.mistakes.map((m) => `<li>${m}</li>`).join('')}</ul>
         <button class="mini-btn danger ${state.showMistake ? 'active' : ''}" id="sbMistakeToggle">
-          ${state.showMistake ? 'Hide Red Mistake Overlay' : 'Show Red Mistake Overlay'}
+          ${state.showMistake ? 'Hide Mistake Overlay' : 'Show Mistake Overlay'}
         </button>
       </div>
-      <div class="section-card teal">
+      <div class="section-card sage">
         <div class="card-heading">GMEST103 Exam Tip</div>
         <p class="note-p">${lesson.examTip}</p>
       </div>
@@ -870,9 +968,10 @@ playUnfoldBtn.addEventListener('click', () => {
 });
 
 document.getElementById('resetBtn')!.addEventListener('click', () => selectLesson(state.lessonId));
+document.getElementById('railResetBtn')?.addEventListener('click', () => selectLesson(state.lessonId));
 
 const wireChip = (id: string, key: 'showGrid' | 'showHidden' | 'showDimensions' | 'showProjectors' | 'showProfileView' | 'showMistake') => {
-  document.getElementById(id)!.addEventListener('click', () => {
+  document.getElementById(id)?.addEventListener('click', () => {
     state[key] = !state[key];
     applyToolbarState();
     renderVisuals();
@@ -885,8 +984,10 @@ wireChip('btnDims', 'showDimensions');
 wireChip('btnProj', 'showProjectors');
 wireChip('btnProfile', 'showProfileView');
 wireChip('btnMistake', 'showMistake');
+wireChip('headerGridBtn', 'showGrid');
+wireChip('headerMistakeBtn', 'showMistake');
 
-document.getElementById('btnExport')!.addEventListener('click', () => {
+const exportSvg = () => {
   const svgEl = svgContainerEl.querySelector('svg');
   if (!svgEl) return;
   const blob = new Blob([svgEl.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
@@ -896,7 +997,9 @@ document.getElementById('btnExport')!.addEventListener('click', () => {
   a.download = `${state.lessonId}-drawing.svg`;
   a.click();
   URL.revokeObjectURL(url);
-});
+};
+document.getElementById('btnExport')!.addEventListener('click', exportSvg);
+document.getElementById('railExportBtn')?.addEventListener('click', exportSvg);
 
 // Boot directly on Module 2 Solids (classic interactive centerpiece)
 renderAll();

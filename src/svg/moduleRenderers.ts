@@ -254,7 +254,7 @@ export function renderSectionSvg(
         ...basePts.map((p) => `${sx(p.x)},${sy(p.y)}`),
         ...[...cutPts].reverse().map((p) => `${sx(p.x)},${sy(p.y)}`),
       ].join(' ');
-      body.push(`<polygon points="${polyPts}" fill="#ccfbf1" fill-opacity="0.45" stroke="${DRAFT_COLORS.visible}" stroke-width="1.6"/>`);
+      body.push(`<polygon points="${polyPts}" fill="#e6eee8" fill-opacity="0.65" stroke="${DRAFT_COLORS.visible}" stroke-width="1.6"/>`);
 
       // Vertical fold lines / generators
       for (let i = 0; i < basePts.length; i++) {
@@ -299,7 +299,7 @@ export function renderSectionSvg(
       ...basePts.map((p) => `${sx(p.x)},${sy(p.y)}`),
       ...[...cutPts].reverse().map((p) => `${sx(p.x)},${sy(p.y)}`),
     ].join(' ');
-    body.push(`<polygon points="${polyPts}" fill="#fef3c7" fill-opacity="0.45" stroke="${DRAFT_COLORS.visible}" stroke-width="1.5"/>`);
+    body.push(`<polygon points="${polyPts}" fill="#f3ede2" fill-opacity="0.7" stroke="${DRAFT_COLORS.visible}" stroke-width="1.5"/>`);
 
     // Construction radial lines from apex O to base
     for (let i = 0; i < basePts.length; i++) {
@@ -464,7 +464,7 @@ export function renderIsoSvg(model: IsoModel, opts: CommonSvgOpts): string {
   }
   // Sphere true-radius circles
   for (const c of model.circles) {
-    body.push(`<circle cx="${sx(c.cx)}" cy="${sy(c.cy)}" r="${c.r.toFixed(2)}" fill="#dbeafe" fill-opacity="0.22" stroke="${DRAFT_COLORS.visible}" stroke-width="1.75"/>`);
+    body.push(`<circle cx="${sx(c.cx)}" cy="${sy(c.cy)}" r="${c.r.toFixed(2)}" fill="#e3ebe5" fill-opacity="0.35" stroke="${DRAFT_COLORS.visible}" stroke-width="1.75"/>`);
   }
   // Hemisphere curved bowls
   for (const a of model.arcs) {

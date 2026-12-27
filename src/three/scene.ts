@@ -51,7 +51,7 @@ export class GraphicsViewport {
     this.onUnfoldTick = onUnfoldTick;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#f4f6fa');
+    this.scene.background = new THREE.Color('#f2f3ef');
 
     const w = container.clientWidth || 640;
     const h = container.clientHeight || 420;
@@ -306,7 +306,7 @@ export class GraphicsViewport {
     // Vertical Plane (VP) at z_three = 0 (EG y = 0)
     const vpGeo = new THREE.PlaneGeometry(w, extendAllQuadrants ? h * 2 : h);
     const vpMat = new THREE.MeshBasicMaterial({
-      color: '#3b82f6',
+      color: '#2d5864',
       transparent: true,
       opacity: 0.08,
       side: THREE.DoubleSide,
@@ -318,19 +318,19 @@ export class GraphicsViewport {
 
     const vpBorder = new THREE.LineSegments(
       new THREE.EdgesGeometry(vpGeo),
-      new THREE.LineBasicMaterial({ color: '#2563eb', transparent: true, opacity: 0.4 }),
+      new THREE.LineBasicMaterial({ color: '#2d5864', transparent: true, opacity: 0.36 }),
     );
     vpBorder.position.copy(vpMesh.position);
     this.planesGroup.add(vpBorder);
 
-    const vpLbl = this.makeTextSprite('VP', '#1d4ed8', 7.5);
+    const vpLbl = this.makeTextSprite('VP', '#2d5864', 7.5);
     vpLbl.position.set(-w / 2 + 12, h - 9, 0.5);
     this.planesGroup.add(vpLbl);
 
     // Horizontal Plane (HP) attached to hpPivot so it hinges cleanly around XY!
     const hpGeo = new THREE.PlaneGeometry(w, extendAllQuadrants ? d * 2 : d);
     const hpMat = new THREE.MeshBasicMaterial({
-      color: '#0d9488',
+      color: '#587162',
       transparent: true,
       opacity: 0.1,
       side: THREE.DoubleSide,
@@ -343,19 +343,19 @@ export class GraphicsViewport {
 
     const hpBorder = new THREE.LineSegments(
       new THREE.EdgesGeometry(hpGeo),
-      new THREE.LineBasicMaterial({ color: '#0d9488', transparent: true, opacity: 0.42 }),
+      new THREE.LineBasicMaterial({ color: '#587162', transparent: true, opacity: 0.4 }),
     );
     hpBorder.rotation.x = -Math.PI / 2;
     hpBorder.position.copy(hpMesh.position);
     this.hpPivot.add(hpBorder);
 
     // Subtle grid on front half of HP
-    const gridHelper = new THREE.GridHelper(d, 10, '#0d9488', '#cbd5e1');
+    const gridHelper = new THREE.GridHelper(d, 10, '#748c7e', '#d6d9d2');
     gridHelper.scale.set(w / d, 1, 1);
     gridHelper.position.set(0, 0.05, d / 2);
     this.hpPivot.add(gridHelper);
 
-    const hpLbl = this.makeTextSprite('HP', '#0f766e', 7.5);
+    const hpLbl = this.makeTextSprite('HP', '#455b4e', 7.5);
     hpLbl.position.set(-w / 2 + 12, 0.6, d - 9);
     this.hpPivot.add(hpLbl);
 
@@ -364,11 +364,11 @@ export class GraphicsViewport {
       new THREE.Vector3(-w / 2 - 4, 0, 0),
       new THREE.Vector3(w / 2 + 4, 0, 0),
     ]);
-    this.planesGroup.add(new THREE.Line(xyGeo, new THREE.LineBasicMaterial({ color: '#0f172a' })));
+    this.planesGroup.add(new THREE.Line(xyGeo, new THREE.LineBasicMaterial({ color: '#181a1b' })));
 
-    const xLbl = this.makeTextSprite('X', '#0f172a', 7);
+    const xLbl = this.makeTextSprite('X', '#181a1b', 7);
     xLbl.position.set(-w / 2 - 10, 0, 0);
-    const yLbl = this.makeTextSprite('Y', '#0f172a', 7);
+    const yLbl = this.makeTextSprite('Y', '#181a1b', 7);
     yLbl.position.set(w / 2 + 10, 0, 0);
     this.planesGroup.add(xLbl, yLbl);
 
@@ -378,7 +378,7 @@ export class GraphicsViewport {
       const ppMesh = new THREE.Mesh(
         ppGeo,
         new THREE.MeshBasicMaterial({
-          color: '#6366f1',
+          color: '#6e7e75',
           transparent: true,
           opacity: 0.09,
           side: THREE.DoubleSide,
@@ -391,13 +391,13 @@ export class GraphicsViewport {
 
       const ppBorder = new THREE.LineSegments(
         new THREE.EdgesGeometry(ppGeo),
-        new THREE.LineBasicMaterial({ color: '#4f46e5', transparent: true, opacity: 0.4 }),
+        new THREE.LineBasicMaterial({ color: '#587162', transparent: true, opacity: 0.36 }),
       );
       ppBorder.rotation.y = Math.PI / 2;
       ppBorder.position.copy(ppMesh.position);
       this.ppPivot.add(ppBorder);
 
-      const ppLbl = this.makeTextSprite('PP', '#4338ca', 7);
+      const ppLbl = this.makeTextSprite('PP', '#455b4e', 7);
       ppLbl.position.set(-0.5, h - 9, d - 12);
       this.ppPivot.add(ppLbl);
     }
@@ -442,43 +442,43 @@ export class GraphicsViewport {
     geo.computeVertexNormals();
 
     const mat = new THREE.MeshStandardMaterial({
-      color: model.isCurved ? '#0ea5e9' : '#3b82f6',
-      roughness: 0.42,
-      metalness: 0.08,
+      color: model.isCurved ? '#4a6b73' : '#5e7a6a',
+      roughness: 0.48,
+      metalness: 0.06,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
       polygonOffset: true,
       polygonOffsetFactor: 1,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.userData = { fadeable: true, baseOpacity: 0.88, baseTransparent: false };
+    mesh.userData = { fadeable: true, baseOpacity: 0.9, baseTransparent: false };
     this.modelGroup.add(mesh);
 
-    // Crisp dark edge outlines (skip internal curved mesh generators!)
+    // Crisp charcoal edge outlines (skip internal curved mesh generators!)
     for (const e of model.edges) {
       if (e.isGenerator) continue;
-      this.addLine3(this.modelGroup, model.vertices[e.a].pos, model.vertices[e.b].pos, '#0f172a', 0.9);
+      this.addLine3(this.modelGroup, model.vertices[e.a].pos, model.vertices[e.b].pos, '#181a1b', 0.9);
     }
 
     // Internal axis line
-    this.addLine3(this.modelGroup, model.axisStart, model.axisEnd, '#b45309', 0.95, true);
+    this.addLine3(this.modelGroup, model.axisStart, model.axisEnd, '#946b3c', 0.95, true);
 
     // Projector lines from vertices to VP (y=0), HP (z=0), and optional PP (x=ppX)
     for (let i = 0; i < model.vertices.length; i++) {
       const v = model.vertices[i];
       if (model.isCurved && !v.isApex && i % 8 !== 0) continue;
       const p = v.pos;
-      this.addLine3(this.projectorGroup, p, { x: p.x, y: 0.15, z: p.z }, '#2563eb', 0.45);
-      this.addLine3(this.projectorGroup, p, { x: p.x, y: p.y, z: 0.15 }, '#0d9488', 0.45);
+      this.addLine3(this.projectorGroup, p, { x: p.x, y: 0.15, z: p.z }, '#2d5864', 0.45);
+      this.addLine3(this.projectorGroup, p, { x: p.x, y: p.y, z: 0.15 }, '#587162', 0.45);
       if (showProfile) {
-        this.addLine3(this.projectorGroup, p, { x: model.ppX - 0.15, y: p.y, z: p.z }, '#4f46e5', 0.4);
+        this.addLine3(this.projectorGroup, p, { x: model.ppX - 0.15, y: p.y, z: p.z }, '#6e7e75', 0.4);
       }
     }
 
     // Projected 2D Front View drawn directly onto VP (y = 0.25)
     for (const e of model.frontView.edges) {
-      const color = e.visibility === 'hidden' ? '#475569' : '#1e3a8a';
+      const color = e.visibility === 'hidden' ? '#525955' : '#2d5864';
       this.addLine3(
         this.vpDrawingGroup,
         { x: e.p1.u, y: 0.3, z: e.p1.v },
@@ -491,7 +491,7 @@ export class GraphicsViewport {
 
     // Projected 2D Top View drawn directly onto HP (child of hpPivot so it unfolds downward!)
     for (const e of model.topView.edges) {
-      const color = e.visibility === 'hidden' ? '#475569' : '#0f766e';
+      const color = e.visibility === 'hidden' ? '#525955' : '#455b4e';
       // Local HP coords: EG (u, -v, 0.25) -> Three (u, 0.25, -v)
       this.addLine3(
         this.hpDrawingGroup,
@@ -546,25 +546,25 @@ export class GraphicsViewport {
     this.modelGroup.add(lbl);
 
     // Projectors to VP & HP
-    this.addLine3(this.projectorGroup, p, { x: p.x, y: 0, z: p.z }, '#2563eb', 0.9, true);
-    this.addLine3(this.projectorGroup, p, { x: p.x, y: p.y, z: 0 }, '#0d9488', 0.9, true);
+    this.addLine3(this.projectorGroup, p, { x: p.x, y: 0, z: p.z }, '#2d5864', 0.9, true);
+    this.addLine3(this.projectorGroup, p, { x: p.x, y: p.y, z: 0 }, '#587162', 0.9, true);
 
     // Projected dots on VP and HP
     const fvDot = new THREE.Mesh(
       new THREE.SphereGeometry(1.9, 16, 12),
-      new THREE.MeshBasicMaterial({ color: '#2563eb' }),
+      new THREE.MeshBasicMaterial({ color: '#2d5864' }),
     );
     fvDot.position.set(...egToThree({ x: p.x, y: 0.2, z: p.z }));
     this.vpDrawingGroup.add(fvDot);
-    this.addLine3(this.vpDrawingGroup, { x: p.x, y: 0.15, z: 0 }, { x: p.x, y: 0.15, z: p.z }, '#2563eb', 0.85);
+    this.addLine3(this.vpDrawingGroup, { x: p.x, y: 0.15, z: 0 }, { x: p.x, y: 0.15, z: p.z }, '#2d5864', 0.85);
 
     const tvDot = new THREE.Mesh(
       new THREE.SphereGeometry(1.9, 16, 12),
-      new THREE.MeshBasicMaterial({ color: '#0d9488' }),
+      new THREE.MeshBasicMaterial({ color: '#587162' }),
     );
     tvDot.position.set(...egToThree({ x: p.x, y: p.y, z: 0.2 }));
     this.hpDrawingGroup.add(tvDot);
-    this.addLine3(this.hpDrawingGroup, { x: p.x, y: 0, z: 0.15 }, { x: p.x, y: p.y, z: 0.15 }, '#0d9488', 0.85);
+    this.addLine3(this.hpDrawingGroup, { x: p.x, y: 0, z: 0.15 }, { x: p.x, y: p.y, z: 0.15 }, '#587162', 0.85);
 
     // Keep quadrant view unfolded correctly
     this.applyUnfold(Math.max(0.25, this.unfoldProgress));
@@ -684,14 +684,14 @@ export class GraphicsViewport {
       grp.add(m);
     };
 
-    addMesh(this.modelGroup, sidePos, '#0d9488', 0.92);
-    addMesh(this.modelGroup, basePos, '#0f766e', 0.92);
-    // Highlighted cut section face!
-    addMesh(this.modelGroup, cutCapPos, '#f59e0b', 0.95);
+    addMesh(this.modelGroup, sidePos, '#587162', 0.93);
+    addMesh(this.modelGroup, basePos, '#455b4e', 0.93);
+    // Highlighted cut section face in warm sand-bronze!
+    addMesh(this.modelGroup, cutCapPos, '#c49a62', 0.96);
 
-    // Upper removed portion (faint red ghost, lifts up with slider!)
+    // Upper removed portion (muted dusty rose ghost, lifts up with slider!)
     const upperGroup = new THREE.Group();
-    addMesh(upperGroup, upperPos, '#ef4444', 0.24);
+    addMesh(upperGroup, upperPos, '#b54a45', 0.24);
     for (let i = 0; i < n; i++) {
       const next = (i + 1) % n;
       if (!model.isCurved || i % 4 === 0) {
