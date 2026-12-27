@@ -1010,19 +1010,14 @@ renderAll();
 
 // Dismiss loading screen smoothly once first WebGL + SVG frame is painted
 const loaderEl = document.getElementById('app-loader');
-const loaderStatus = document.getElementById('lgLoaderStatus');
 if (loaderEl) {
-  const minVisibleMs = 450;
+  const minVisibleMs = 5000;
   const elapsed = performance.now() - bootStart;
   const waitMs = Math.max(0, minVisibleMs - elapsed);
   requestAnimationFrame(() => {
     window.setTimeout(() => {
-      if (loaderStatus) loaderStatus.textContent = 'Ready';
-      loaderEl.classList.add('is-ready');
-      window.setTimeout(() => {
-        loaderEl.classList.add('is-done');
-        window.setTimeout(() => loaderEl.remove(), 500);
-      }, 180);
+      loaderEl.classList.add('is-done');
+      window.setTimeout(() => loaderEl.remove(), 500);
     }, waitMs);
   });
 }
