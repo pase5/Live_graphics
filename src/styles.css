@@ -829,10 +829,29 @@ select {
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 5px 9px;
   padding: 2px 10px 0;
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-muted);
+}
+.credits-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #1f2622;
+  padding: 3px 8px;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(24, 34, 28, 0.14);
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+.credits-logo-badge:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+.credits-logo-badge img {
+  height: 12px;
+  width: auto;
+  display: block;
 }
 .credits-author strong {
   color: var(--text);
@@ -841,14 +860,14 @@ select {
 .credits-sep {
   color: #c2c5be;
 }
-.credits-bar a {
+.credits-bar > a:not(.credits-logo-badge) {
   color: var(--sage-dark);
   text-decoration: none;
   font-weight: 600;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 10.5px;
+  font-size: 10px;
 }
-.credits-bar a:hover {
+.credits-bar > a:not(.credits-logo-badge):hover {
   text-decoration: underline;
   color: var(--charcoal);
 }

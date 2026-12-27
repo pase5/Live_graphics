@@ -86,6 +86,48 @@
           transform: rotate(45deg) rotateX(-25deg) rotateY(25deg);
         }
       }
+      .lg-loader-footer {
+        position: absolute;
+        bottom: 18px;
+        left: 16px;
+        right: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        font-size: 10.5px;
+        color: rgba(236, 236, 230, 0.68);
+      }
+      .lg-loader-footer img {
+        height: 12px;
+        width: auto;
+        display: block;
+        opacity: 0.92;
+      }
+      .lg-loader-footer strong {
+        color: #f4f4ef;
+        font-weight: 600;
+      }
+      .lg-loader-footer .lg-sep {
+        color: rgba(236, 236, 230, 0.28);
+      }
+      .lg-loader-footer a {
+        color: #a9bdb0;
+        text-decoration: none;
+        font-weight: 600;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+      }
+      .lg-loader-footer a:hover {
+        color: rgb(247, 197, 159);
+        text-decoration: underline;
+      }
+      .lg-loader-footer a.lg-logo-link {
+        display: inline-flex;
+        align-items: center;
+      }
     </style>
   </head>
   <body>
@@ -101,6 +143,18 @@
         <div></div>
         <div></div>
         <div></div>
+      </div>
+      <div class="lg-loader-footer" aria-label="Credits">
+        <a class="lg-logo-link" href="https://pranavs.online" target="_blank" rel="noopener noreferrer" title="pase — Pranav S">
+          <img src="./logo.svg" alt="pase logo" width="38" height="13" />
+        </a>
+        <span>Made by <strong>Pranav S</strong></span>
+        <span class="lg-sep" aria-hidden="true">·</span>
+        <a href="https://pranavs.online" target="_blank" rel="noopener noreferrer">pranavs.online</a>
+        <span class="lg-sep" aria-hidden="true">·</span>
+        <a href="https://github.com/pase5" target="_blank" rel="noopener noreferrer">GitHub: pase5</a>
+        <span class="lg-sep" aria-hidden="true">·</span>
+        <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
       </div>
     </div>
     <div id="app"></div>

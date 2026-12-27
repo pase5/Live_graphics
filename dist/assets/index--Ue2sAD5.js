@@ -145,6 +145,9 @@ var Ue=Object.defineProperty;var Xe=(t,e,i)=>e in t?Ue(t,e,{enumerable:!0,config
   </main>
 
   <footer class="credits-bar" aria-label="Credits">
+    <a class="credits-logo-badge" href="https://pranavs.online" target="_blank" rel="noopener noreferrer" title="pase — Pranav S">
+      <img src="./logo.svg" alt="pase logo" width="38" height="13" />
+    </a>
     <span class="credits-author">Made by <strong>Pranav S</strong></span>
     <span class="credits-sep" aria-hidden="true">·</span>
     <a href="https://pranavs.online" target="_blank" rel="noopener noreferrer">pranavs.online</a>
