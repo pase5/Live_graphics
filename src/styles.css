@@ -600,6 +600,38 @@ select {
 .swatch.cut { border-top: 2px dashed #dc2626; }
 .swatch.proj { border-top: 1px solid #64748b; }
 
+/* ── Credits Footer ── */
+.credits-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 5px 14px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.credits-author strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.credits-sep {
+  color: var(--border-strong);
+}
+.credits-bar a {
+  color: var(--blue);
+  text-decoration: none;
+  font-weight: 500;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+}
+.credits-bar a:hover {
+  text-decoration: underline;
+}
+
 /* ── Responsive Mobile Layout (Android Friendly) ── */
 @media (max-width: 960px) {
   .topbar {
@@ -621,4 +653,8 @@ select {
   .panel { display: none; }
   .panel.mobile-show { display: flex; flex: 1; }
   .hint-badge { display: none; }
+  .credits-bar {
+    padding: 5px 10px;
+    font-size: 10.5px;
+  }
 }

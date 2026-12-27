@@ -192,6 +192,16 @@ appEl.innerHTML = `
       </div>
     </section>
   </main>
+
+  <footer class="credits-bar" aria-label="Credits">
+    <span class="credits-author">Made by <strong>Pranav S</strong></span>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="https://pranavs.online" target="_blank" rel="noopener noreferrer">pranavs.online</a>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="https://github.com/pase5" target="_blank" rel="noopener noreferrer">GitHub: pase5</a>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+  </footer>
 `;
 
 const lessonNavEl = document.getElementById('lessonNav')!;
