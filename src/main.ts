@@ -117,7 +117,7 @@ const LESSON_ICONS: Record<string, string> = {
 const appEl = document.querySelector<HTMLDivElement>('#app')!;
 appEl.innerHTML = `
   <aside class="icon-rail" aria-label="Modules">
-    <div class="rail-logo" title="3D Engineering Graphics">
+    <div class="rail-logo" title="Live graphics">
       <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
         ${Array.from({ length: 12 }, (_, i) => {
           const a = i * 30;
@@ -142,7 +142,10 @@ appEl.innerHTML = `
 
   <header class="topbar">
     <div class="brand-text">
-      <span class="brand-title" id="headerTitle">Engineering Graphics</span>
+      <div class="brand-row">
+        <span class="brand-title">Live graphics</span>
+        <span class="brand-lesson-badge" id="headerTitle">Solids</span>
+      </div>
       <span class="brand-sub" id="stageSummary">${curriculum.syllabus.code} · ${curriculum.syllabus.scheme} · First-Angle</span>
     </div>
     <div class="header-actions">
@@ -1002,4 +1005,24 @@ document.getElementById('btnExport')!.addEventListener('click', exportSvg);
 document.getElementById('railExportBtn')?.addEventListener('click', exportSvg);
 
 // Boot directly on Module 2 Solids (classic interactive centerpiece)
+const bootStart = performance.now();
 renderAll();
+
+// Dismiss loading screen smoothly once first WebGL + SVG frame is painted
+const loaderEl = document.getElementById('app-loader');
+const loaderStatus = document.getElementById('lgLoaderStatus');
+if (loaderEl) {
+  const minVisibleMs = 450;
+  const elapsed = performance.now() - bootStart;
+  const waitMs = Math.max(0, minVisibleMs - elapsed);
+  requestAnimationFrame(() => {
+    window.setTimeout(() => {
+      if (loaderStatus) loaderStatus.textContent = 'Ready';
+      loaderEl.classList.add('is-ready');
+      window.setTimeout(() => {
+        loaderEl.classList.add('is-done');
+        window.setTimeout(() => loaderEl.remove(), 500);
+      }, 180);
+    }, waitMs);
+  });
+}
