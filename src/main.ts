@@ -8,6 +8,7 @@ import curriculum from './data/lessons.json';
 import { buildIsoModel, type IsoParams, type IsoShapeKind } from './math/isometric.ts';
 import { buildLineModel, buildPointModel, type LineParams, type PointParams } from './math/pointsLines.ts';
 import { formatDeg, formatMm } from './math/projection.ts';
+import { parseCustomQuestion, SAMPLE_QUESTIONS, type ParsedQuestion } from './math/questionParser.ts';
 import { buildSectionModel, type SectionParams } from './math/sections.ts';
 import { buildSolid, type SolidKind, type SolidParams } from './math/solids.ts';
 import { renderIsoSvg, renderLineSvg, renderPointSvg, renderSectionSvg } from './svg/moduleRenderers.ts';
@@ -66,6 +67,9 @@ const state = {
   hintsRevealed: 0,
   tryStatus: '' as '' | 'pass' | 'retry',
   tryFeedback: '',
+  // Custom question visualization
+  customQuestionText: '',
+  activeCustomQuestion: null as ParsedQuestion | null,
   // Module parameters
   point: { label: 'P', x: 0, y: 24, z: 32 } as PointParams,
   line: { trueLength: 65, thetaDeg: 30, phiDeg: 40, hA: 12, dA: 15, startX: -25 } as LineParams,
@@ -129,6 +133,9 @@ appEl.innerHTML = `
     <div class="rail-pill">
       <div class="rail-group" id="railNav"></div>
       <div class="rail-group">
+        <button class="rail-btn" id="railCustomBtn" title="Visualize custom question" aria-label="Custom question">
+          <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M5 19h14"/></svg>
+        </button>
         <button class="rail-btn" id="railResetBtn" title="Reset lesson parameters" aria-label="Reset">
           <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
         </button>
@@ -153,6 +160,9 @@ appEl.innerHTML = `
         </div>
       </div>
       <div class="mobile-quick-actions">
+        <button class="circle-icon-btn sm sage-accent" id="mobCustomBtn" title="Custom question" aria-label="Custom question">
+          <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/><path d="M5 19h14"/></svg>
+        </button>
         <button class="circle-icon-btn sm" id="mobResetBtn" title="Reset lesson" aria-label="Reset">
           <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
         </button>
@@ -172,6 +182,10 @@ appEl.innerHTML = `
         <button class="stage-pill" data-stage="try"><span class="stage-num">4. </span>Try</button>
         <button class="stage-pill" data-stage="check"><span class="stage-num">5. </span>Check</button>
       </div>
+      <button class="cq-trigger-btn desktop-only" id="headerCustomBtn" title="Paste any GMEST103 question to visualize">
+        <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/></svg>
+        <span>Custom Q</span>
+      </button>
       <button class="circle-icon-btn desktop-only" id="headerGridBtn" title="Toggle grid paper" aria-label="Toggle grid">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
       </button>
@@ -260,6 +274,34 @@ appEl.innerHTML = `
     <span class="credits-sep" aria-hidden="true">·</span>
     <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
   </footer>
+
+  <div class="cq-backdrop" id="customQModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cqModalTitle">
+    <div class="cq-modal">
+      <div class="cq-modal-head">
+        <div>
+          <h2 class="cq-title" id="cqModalTitle">Visualize Custom Question</h2>
+          <p class="cq-sub">Paste any GMEST103 question — parsed locally &amp; rendered in 3D + 2D instantly.</p>
+        </div>
+        <button class="circle-icon-btn sm" id="cqCloseBtn" aria-label="Close">
+          <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="cq-body">
+        <textarea id="cqInput" class="cq-textarea" rows="3" placeholder="e.g. A hexagonal pyramid of base edge 25 mm and axis height 60 mm rests on HP with its axis inclined at 45° to HP and 30° to VP."></textarea>
+        <div class="cq-samples-wrap">
+          <span class="cq-label">Try a sample</span>
+          <div class="cq-samples" id="cqSamples">
+            ${SAMPLE_QUESTIONS.map((s, i) => `<button type="button" class="mini-btn" data-sample="${i}">${s.tag}</button>`).join('')}
+          </div>
+        </div>
+        <div class="cq-preview" id="cqPreview"></div>
+      </div>
+      <div class="cq-foot">
+        <button type="button" class="mini-btn" id="cqClearBtn">Clear</button>
+        <button type="button" class="mini-btn primary cq-submit" id="cqApplyBtn">Visualize in 3D &amp; 2D →</button>
+      </div>
+    </div>
+  </div>
 `;
 
 const railNavEl = document.getElementById('railNav')!;
@@ -606,6 +648,25 @@ function renderSidebar(): void {
 
   const parts: string[] = [];
 
+  // Active custom question card (shown right at the top when visualized from user text)
+  if (state.activeCustomQuestion) {
+    const q = state.activeCustomQuestion;
+    const esc = q.raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    parts.push(`
+      <div class="section-card slate">
+        <div class="cq-active-head">
+          <span class="card-heading">Custom Question</span>
+          <div class="chip-group">
+            <button class="mini-btn" id="cqEditActiveBtn">Edit</button>
+            <button class="mini-btn" id="cqDismissActiveBtn" aria-label="Clear custom question">×</button>
+          </div>
+        </div>
+        <p class="note-p cq-active-text">${esc}</p>
+        ${q.warnings.length > 0 ? `<p class="note-p cq-active-warn">${q.warnings[0]}</p>` : ''}
+      </div>
+    `);
+  }
+
   // Signature Sage-Gradient Hero Readout Card (inspired by reference Activity card)
   let heroLabel = 'Axis ∠HP (θ)';
   let heroVal = '55°';
@@ -840,6 +901,11 @@ function renderSidebar(): void {
 }
 
 function bindSidebarEvents(): void {
+  document.getElementById('cqEditActiveBtn')?.addEventListener('click', () => openCustomModal());
+  document.getElementById('cqDismissActiveBtn')?.addEventListener('click', () => {
+    state.activeCustomQuestion = null;
+    renderSidebar();
+  });
   document.getElementById('sbUnfoldBtn')?.addEventListener('click', () => viewport.animateUnfoldTo(1, 2600));
   document.getElementById('sbSheetBtn')?.addEventListener('click', () => {
     viewport.setUnfoldProgress(1);
@@ -1033,6 +1099,111 @@ const exportSvg = () => {
 document.getElementById('btnExport')!.addEventListener('click', exportSvg);
 document.getElementById('railExportBtn')?.addEventListener('click', exportSvg);
 document.getElementById('mobExportBtn')?.addEventListener('click', exportSvg);
+
+// Custom Question Modal Logic
+const cqModal = document.getElementById('customQModal')!;
+const cqInput = document.getElementById('cqInput') as HTMLTextAreaElement;
+const cqPreview = document.getElementById('cqPreview')!;
+const cqApplyBtn = document.getElementById('cqApplyBtn') as HTMLButtonElement;
+
+function updateCustomPreview(): void {
+  const parsed = parseCustomQuestion(cqInput.value);
+  cqApplyBtn.disabled = cqInput.value.trim().length === 0;
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const chipHtml = parsed.chips.length > 0
+    ? `<div class="cq-chip-row">${parsed.chips.map((c) => `<span class="cq-chip"><b>${esc(c.label)}:</b> ${esc(c.value)}</span>`).join('')}</div>`
+    : '';
+  const warnHtml = parsed.warnings.length > 0
+    ? `<div class="cq-warns">${parsed.warnings.map((w) => `<span>• ${esc(w)}</span>`).join('')}</div>`
+    : '';
+
+  cqPreview.innerHTML = `
+    <div class="cq-preview-head">
+      <span class="cq-mode-badge ${parsed.confidence}">${esc(parsed.modeLabel)}</span>
+      <span class="cq-conf">${parsed.raw ? `Confidence: ${parsed.confidence}` : 'Ready'}</span>
+    </div>
+    ${chipHtml}
+    ${warnHtml}
+  `;
+}
+
+function openCustomModal(): void {
+  cqInput.value = state.customQuestionText || state.activeCustomQuestion?.raw || '';
+  updateCustomPreview();
+  cqModal.classList.add('open');
+  cqModal.setAttribute('aria-hidden', 'false');
+  window.setTimeout(() => cqInput.focus(), 60);
+}
+
+function closeCustomModal(): void {
+  cqModal.classList.remove('open');
+  cqModal.setAttribute('aria-hidden', 'true');
+}
+
+function applyCustomQuestion(): void {
+  const text = cqInput.value.trim();
+  if (!text) return;
+  const parsed = parseCustomQuestion(text);
+  state.customQuestionText = text;
+  state.activeCustomQuestion = parsed;
+  stopAutoPlay();
+  state.lessonId = parsed.lessonId;
+  state.drawStep = 1;
+  state.stage = 'explore';
+  state.showMistake = false;
+
+  if (parsed.pointParams) Object.assign(state.point, parsed.pointParams);
+  if (parsed.lineParams) Object.assign(state.line, parsed.lineParams);
+  if (parsed.solidParams) Object.assign(state.solid, parsed.solidParams);
+  if (parsed.sectionParams) Object.assign(state.section, parsed.sectionParams);
+  if (parsed.isoParams) Object.assign(state.iso, parsed.isoParams);
+
+  if (parsed.lessonId === 'm4-iso') {
+    viewport.setCameraPreset('iso');
+  } else {
+    viewport.showOrthoPlanes();
+    viewport.setUnfoldProgress(0);
+    viewport.setCameraPreset('iso');
+  }
+
+  // On narrow phones jump straight to 3D Model so student sees it immediately!
+  if (window.innerWidth <= 720) state.mobileTab = '3d';
+  closeCustomModal();
+  renderAll();
+}
+
+document.getElementById('headerCustomBtn')?.addEventListener('click', openCustomModal);
+document.getElementById('railCustomBtn')?.addEventListener('click', openCustomModal);
+document.getElementById('mobCustomBtn')?.addEventListener('click', openCustomModal);
+document.getElementById('cqCloseBtn')?.addEventListener('click', closeCustomModal);
+document.getElementById('cqClearBtn')?.addEventListener('click', () => {
+  cqInput.value = '';
+  state.customQuestionText = '';
+  updateCustomPreview();
+  cqInput.focus();
+});
+cqApplyBtn.addEventListener('click', applyCustomQuestion);
+cqInput.addEventListener('input', updateCustomPreview);
+cqInput.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') applyCustomQuestion();
+});
+cqModal.addEventListener('click', (e) => {
+  if (e.target === cqModal) closeCustomModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && cqModal.classList.contains('open')) closeCustomModal();
+});
+document.querySelectorAll('[data-sample]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const idx = Number((btn as HTMLElement).dataset.sample);
+    const sample = SAMPLE_QUESTIONS[idx];
+    if (!sample) return;
+    cqInput.value = sample.text;
+    state.customQuestionText = sample.text;
+    updateCustomPreview();
+  });
+});
 
 // Keep responsive tablet/phone panel layout consistent across rotations & resizes
 let lastWidthBucket = window.innerWidth <= 720 ? 'phone' : window.innerWidth <= 1060 ? 'tablet' : 'desktop';

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildIsoModel, ISO_SCALE } from '../src/math/isometric.ts';
 import { buildLineModel, buildPointModel } from '../src/math/pointsLines.ts';
+import { parseCustomQuestion } from '../src/math/questionParser.ts';
 import { buildSectionModel } from '../src/math/sections.ts';
 import { buildSolid } from '../src/math/solids.ts';
 import { renderIsoSvg, renderLineSvg, renderPointSvg, renderSectionSvg } from '../src/svg/moduleRenderers.ts';
@@ -172,4 +173,43 @@ test('SVG renderers emit valid finite viewBoxes with zero NaN/undefined/Infinity
     assert.equal(nums.length, 4, `${name}: viewBox must have 4 values`);
     assert.ok(nums.every((n) => Number.isFinite(n)) && nums[2] > 0 && nums[3] > 0, `${name}: invalid viewBox ${match[1]}`);
   }
+});
+
+test('Custom question parser accurately extracts parameters across all GMEST103 modules', () => {
+  const qPoint = parseCustomQuestion('A point P is 25 mm below HP and 30 mm behind VP.');
+  assert.equal(qPoint.lessonId, 'm1-points');
+  assert.equal(qPoint.pointParams?.y, -30);
+  assert.equal(qPoint.pointParams?.z, -25);
+
+  const qLine = parseCustomQuestion('A line AB 70 mm long is inclined at 35° to HP and 40° to VP. End A is 15 mm above HP and 20 mm in front of VP.');
+  assert.equal(qLine.lessonId, 'm1-lines');
+  assert.equal(qLine.lineParams?.trueLength, 70);
+  assert.equal(qLine.lineParams?.thetaDeg, 35);
+  assert.equal(qLine.lineParams?.phiDeg, 40);
+
+  const qSolid = parseCustomQuestion('A hexagonal pyramid of base edge 25 mm and axis height 60 mm rests on HP with its axis inclined at 40° to HP and 30° to VP.');
+  assert.equal(qSolid.lessonId, 'm2-solids');
+  assert.equal(qSolid.solidParams?.kind, 'pyramid');
+  assert.equal(qSolid.solidParams?.sides, 6);
+  assert.equal(qSolid.solidParams?.baseSize, 25);
+  assert.equal(qSolid.solidParams?.height, 60);
+  assert.equal(qSolid.solidParams?.tiltDeg, 50); // 90 - 40
+  assert.equal(qSolid.solidParams?.turnDeg, 30);
+
+  const qSec = parseCustomQuestion('A cone of base diameter 40 mm and height 62 mm is cut by a section plane inclined at 40° to HP bisecting the axis.');
+  assert.equal(qSec.lessonId, 'm3-sections');
+  assert.equal(qSec.sectionParams?.kind, 'cone');
+  assert.equal(qSec.sectionParams?.baseSize, 40);
+  assert.equal(qSec.sectionParams?.cutHeight, 31);
+  assert.equal(qSec.sectionParams?.cutAngleDeg, 40);
+
+  const qDev = parseCustomQuestion('Draw the development of a cylinder of diameter 36 mm and height 58 mm cut by a plane inclined at 30° to HP, 32 mm above the base.');
+  assert.equal(qDev.lessonId, 'm3-dev');
+  assert.equal(qDev.sectionParams?.kind, 'cylinder');
+  assert.equal(qDev.sectionParams?.cutHeight, 32);
+
+  const qIso = parseCustomQuestion('Draw the isometric view of a sphere resting on a square prism of base 46 mm and height 58 mm.');
+  assert.equal(qIso.lessonId, 'm4-iso');
+  assert.equal(qIso.isoParams?.shape, 'prism-sphere');
+  assert.equal(qIso.isoParams?.useIsoScale, false);
 });
