@@ -859,8 +859,8 @@ function renderSidebar(): void {
         </div>
         ${!isCurved ? sliderHtml('solSides', 'Base Sides', 3, 6, 1, state.solid.sides, '') : ''}
         ${!isCurved && state.solid.sides === 4 ? `<label class="toggle-row"><input type="checkbox" id="solRect" ${state.solid.rectangular ? 'checked' : ''} /> Rectangular base (width 20 mm)</label>` : ''}
-        ${sliderHtml('solSize', isCurved ? 'Diameter (Ø)' : 'Base Edge Size', 18, 44, 1, state.solid.baseSize, ' mm')}
-        ${sliderHtml('solHeight', 'Axis Height', 28, 76, 1, state.solid.height, ' mm')}
+        ${sliderHtml('solSize', isCurved ? 'Diameter (Ø)' : 'Base Edge Size', 16, 80, 1, state.solid.baseSize, ' mm')}
+        ${sliderHtml('solHeight', 'Axis Height', 24, 100, 1, state.solid.height, ' mm')}
       </div>
       <div class="section-card">
         <div class="card-heading">Inclinations & Orientation</div>
@@ -895,17 +895,22 @@ function renderSidebar(): void {
         </div>
         ${!isCurved ? sliderHtml('secSides', 'Base Sides', 3, 6, 1, state.section.sides, '') : ''}
         ${!isCurved && state.section.kind === 'pyramid' ? `<div class="chip-group" style="margin-top:2px">
-          <button class="mini-btn ${(state.section.restingMode ?? 'base_on_hp') === 'base_on_hp' ? 'active' : ''}" data-secrest="base_on_hp">Base on HP</button>
+          <button class="mini-btn ${(state.section.restingMode ?? 'base_on_hp') === 'base_on_hp' ? 'active' : ''}" data-secrest="base_on_hp">Base</button>
           <button class="mini-btn ${state.section.restingMode === 'resting_on_triangular_face' ? 'active' : ''}" data-secrest="resting_on_triangular_face">Slant Face</button>
           <button class="mini-btn ${state.section.restingMode === 'resting_on_slant_edge' ? 'active' : ''}" data-secrest="resting_on_slant_edge">Slant Edge</button>
+          <button class="mini-btn ${state.section.restingMode === 'freely_suspended_corner' ? 'active' : ''}" data-secrest="freely_suspended_corner">Suspended</button>
         </div>` : ''}
+        <div class="chip-group" style="margin-top:2px">
+          <button class="mini-btn ${(state.section.cutPlaneMode ?? 'AIP') === 'AIP' ? 'active' : ''}" data-cutmode="AIP">AIP (⊥ VP)</button>
+          <button class="mini-btn ${state.section.cutPlaneMode === 'AVP' ? 'active' : ''}" data-cutmode="AVP">AVP (⊥ HP)</button>
+        </div>
         ${!isCurved ? `<div class="chip-group">
           <button class="mini-btn ${state.section.baseAngleDeg === 0 ? 'active' : ''}" id="secOrientPar">Sides ∥ VP (0°)</button>
           <button class="mini-btn ${Math.abs(state.section.baseAngleDeg - Math.round(180 / state.section.sides)) < 1 ? 'active' : ''}" id="secOrientPerp">Sides ⊥ VP (${Math.round(180 / state.section.sides)}°)</button>
         </div>` : ''}
         ${sliderHtml('secBaseAng', 'Base Rotation in HP', 0, 90, 1, state.section.baseAngleDeg, '°')}
-        ${sliderHtml('secSize', isCurved ? 'Diameter (Ø)' : 'Base Edge', 20, 44, 1, state.section.baseSize, ' mm')}
-        ${sliderHtml('secHeight', 'Axis Height', 40, 76, 1, state.section.height, ' mm')}
+        ${sliderHtml('secSize', isCurved ? 'Diameter (Ø)' : 'Base Edge', 18, 80, 1, state.section.baseSize, ' mm')}
+        ${sliderHtml('secHeight', 'Axis Height', 28, 100, 1, state.section.height, ' mm')}
         ${sliderHtml('secCutH', 'Cut Plane Height (h)', 8, Math.max(20, state.section.height - 8), 1, state.section.cutHeight, ' mm')}
         ${sliderHtml('secCutAng', 'Cutting Plane Angle (θ)', 0, 70, 1, state.section.cutAngleDeg, '°')}
         ${sliderHtml('secLift', 'Lift Removed Top (3D)', 0, 40, 1, state.cutLiftOffset, ' mm')}
@@ -919,11 +924,20 @@ function renderSidebar(): void {
     const isoOpts: { id: IsoShapeKind; label: string }[] = [
       { id: 'cube', label: 'Cube' },
       { id: 'prism-square', label: 'Square Prism' },
+      { id: 'prism-pentagonal', label: 'Pentagonal Prism' },
+      { id: 'prism-hexagonal', label: 'Hexagonal Prism' },
+      { id: 'prism-horizontal', label: 'Horizontal Prism' },
       { id: 'pyramid-square', label: 'Square Pyramid' },
+      { id: 'pyramid-pentagonal', label: 'Pentagonal Pyramid' },
+      { id: 'pyramid-hexagonal', label: 'Hexagonal Pyramid' },
+      { id: 'frustum-cone', label: 'Frustum of Cone' },
+      { id: 'frustum-pyramid', label: 'Frustum of Pyramid' },
       { id: 'cylinder', label: 'Cylinder' },
+      { id: 'cylinder-horizontal', label: 'Horizontal Cylinder' },
       { id: 'cone', label: 'Cone' },
       { id: 'sphere', label: 'Sphere' },
-      { id: 'hemisphere', label: 'Hemisphere' },
+      { id: 'hemisphere', label: 'Hemisphere (Flat Up)' },
+      { id: 'hemisphere-down', label: 'Hemisphere (Flat Down)' },
       { id: 'prism-sphere', label: 'Prism + Sphere' },
       { id: 'prism-cylinder', label: 'Prism + Cylinder' },
     ];
@@ -938,8 +952,8 @@ function renderSidebar(): void {
           <button class="seg-btn ${state.iso.useIsoScale ? 'active' : ''}" id="isoScaleOn">Projection (×0.8165)</button>
           <button class="seg-btn ${!state.iso.useIsoScale ? 'active' : ''}" id="isoScaleOff">View (True 1:1)</button>
         </div>
-        ${sliderHtml('isoSize', 'Base Size / Diameter', 26, 56, 1, state.iso.size, ' mm')}
-        ${sliderHtml('isoHeight', 'Height', 30, 74, 1, state.iso.height, ' mm')}
+        ${sliderHtml('isoSize', 'Base Size / Diameter', 20, 80, 1, state.iso.size, ' mm')}
+        ${sliderHtml('isoHeight', 'Height', 25, 100, 1, state.iso.height, ' mm')}
         <div class="stat-grid">
           <div class="stat-box"><div class="stat-k">Scale Factor</div><div class="stat-v">${im.scaleFactor.toFixed(4)}</div></div>
           <div class="stat-box"><div class="stat-k">Iso Edge</div><div class="stat-v">${formatMm(im.effectiveSize)} mm</div></div>
@@ -1059,6 +1073,14 @@ function bindSidebarEvents(): void {
   sidebarBodyEl.querySelectorAll('[data-secrest]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.section.restingMode = (btn as HTMLElement).dataset.secrest as SectionParams['restingMode'];
+      state.section.targetIsoscelesAltitude = undefined;
+      renderSidebar();
+      renderVisuals();
+    });
+  });
+  sidebarBodyEl.querySelectorAll('[data-cutmode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.section.cutPlaneMode = (btn as HTMLElement).dataset.cutmode as SectionParams['cutPlaneMode'];
       state.section.targetIsoscelesAltitude = undefined;
       renderSidebar();
       renderVisuals();

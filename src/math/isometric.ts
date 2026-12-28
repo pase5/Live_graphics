@@ -19,11 +19,20 @@ export const SIN30 = 0.5;
 export type IsoShapeKind =
   | 'cube'
   | 'prism-square'
+  | 'prism-pentagonal'
+  | 'prism-hexagonal'
+  | 'prism-horizontal'
   | 'pyramid-square'
+  | 'pyramid-pentagonal'
+  | 'pyramid-hexagonal'
+  | 'frustum-cone'
+  | 'frustum-pyramid'
   | 'cylinder'
+  | 'cylinder-horizontal'
   | 'cone'
   | 'sphere'
   | 'hemisphere'
+  | 'hemisphere-down'
   | 'prism-sphere'
   | 'prism-cylinder';
 
@@ -320,6 +329,134 @@ export function buildIsoModel(params: IsoParams): IsoModel {
         { kind: 'box', size: s, height: slabH, zOffset: 0, color: '#587162' },
         { kind: 'cylinder', size: cylD, height: cylH, zOffset: slabH, color: '#36545d' },
       );
+      break;
+    }
+
+    case 'prism-pentagonal':
+    case 'prism-hexagonal': {
+      const n = params.shape === 'prism-hexagonal' ? 6 : 5;
+      const R = s / (2 * Math.sin(Math.PI / n));
+      const bot3 = Array.from({ length: n }, (_, i) => {
+        const a = (2 * Math.PI * i) / n;
+        return { x: R * Math.cos(a), y: R * Math.sin(a), z: 0 };
+      });
+      const top3 = bot3.map((p) => ({ x: p.x, y: p.y, z: h }));
+      const b2 = bot3.map((p) => projectIso(p, sf));
+      const t2 = top3.map((p) => projectIso(p, sf));
+      for (let i = 0; i < n; i++) {
+        const nx = (i + 1) % n;
+        segments.push({ p1: t2[i], p2: t2[nx], style: 'visible' });
+        segments.push({ p1: b2[i], p2: b2[nx], style: (bot3[i].y + bot3[nx].y) <= 0 ? 'visible' : 'hidden' });
+        segments.push({ p1: b2[i], p2: t2[i], style: bot3[i].y <= R * 0.25 ? 'visible' : 'hidden' });
+      }
+      segments.push({ p1: projectIso({ x: 0, y: 0, z: 0 }, sf), p2: projectIso({ x: 0, y: 0, z: h + 5 }, sf), style: 'axis' });
+      primitives3D.push({ kind: 'cylinder', size: R * 2, height: h, zOffset: 0, color: '#587162' });
+      break;
+    }
+
+    case 'pyramid-pentagonal':
+    case 'pyramid-hexagonal': {
+      const n = params.shape === 'pyramid-hexagonal' ? 6 : 5;
+      const R = s / (2 * Math.sin(Math.PI / n));
+      const bot3 = Array.from({ length: n }, (_, i) => {
+        const a = (2 * Math.PI * i) / n;
+        return { x: R * Math.cos(a), y: R * Math.sin(a), z: 0 };
+      });
+      const b2 = bot3.map((p) => projectIso(p, sf));
+      const ap2 = projectIso({ x: 0, y: 0, z: h }, sf);
+      for (let i = 0; i < n; i++) {
+        const nx = (i + 1) % n;
+        segments.push({ p1: b2[i], p2: b2[nx], style: (bot3[i].y + bot3[nx].y) <= 0 ? 'visible' : 'hidden' });
+        segments.push({ p1: b2[i], p2: ap2, style: bot3[i].y <= R * 0.35 ? 'visible' : 'hidden' });
+      }
+      segments.push({ p1: projectIso({ x: 0, y: 0, z: 0 }, sf), p2: ap2, style: 'axis' });
+      primitives3D.push({ kind: 'cone', size: R * 2, height: h, zOffset: 0, color: '#6b8375' });
+      break;
+    }
+
+    case 'frustum-cone': {
+      const rB = s / 2;
+      const rT = rB * 0.55;
+      const bot = buildIsoCirclePoints(0, 0, 0, rB, sf, 36);
+      const top = buildIsoCirclePoints(0, 0, h, rT, sf, 36);
+      segments.push(...isoEllipseFromPoints(top, 'visible'));
+      const cV = projectIso({ x: 0, y: 0, z: 0 }, sf).v;
+      for (let i = 0; i < bot.length; i++) {
+        const nx = (i + 1) % bot.length;
+        segments.push({ p1: bot[i], p2: bot[nx], style: (bot[i].v + bot[nx].v) / 2 <= cV ? 'visible' : 'hidden' });
+      }
+      let minI = 0, maxI = 0;
+      for (let i = 1; i < bot.length; i++) {
+        if (bot[i].u < bot[minI].u) minI = i;
+        if (bot[i].u > bot[maxI].u) maxI = i;
+      }
+      segments.push({ p1: bot[minI], p2: top[minI], style: 'visible' });
+      segments.push({ p1: bot[maxI], p2: top[maxI], style: 'visible' });
+      segments.push({ p1: projectIso({ x: 0, y: 0, z: 0 }, sf), p2: projectIso({ x: 0, y: 0, z: h + 4 }, sf), style: 'axis' });
+      primitives3D.push({ kind: 'cone', size: s, height: h, zOffset: 0, color: '#c09863' });
+      break;
+    }
+
+    case 'frustum-pyramid': {
+      const hwB = s / 2;
+      const hwT = hwB * 0.55;
+      const b3 = [{ x: -hwB, y: -hwB, z: 0 }, { x: hwB, y: -hwB, z: 0 }, { x: hwB, y: hwB, z: 0 }, { x: -hwB, y: hwB, z: 0 }].map((p) => projectIso(p, sf));
+      const t3 = [{ x: -hwT, y: -hwT, z: h }, { x: hwT, y: -hwT, z: h }, { x: hwT, y: hwT, z: h }, { x: -hwT, y: hwT, z: h }].map((p) => projectIso(p, sf));
+      segments.push(
+        { p1: b3[0], p2: b3[1], style: 'visible' }, { p1: b3[0], p2: b3[3], style: 'visible' },
+        { p1: b3[1], p2: b3[2], style: 'hidden' }, { p1: b3[2], p2: b3[3], style: 'hidden' },
+        { p1: t3[0], p2: t3[1], style: 'visible' }, { p1: t3[1], p2: t3[2], style: 'visible' },
+        { p1: t3[2], p2: t3[3], style: 'visible' }, { p1: t3[3], p2: t3[0], style: 'visible' },
+        { p1: b3[0], p2: t3[0], style: 'visible' }, { p1: b3[1], p2: t3[1], style: 'visible' },
+        { p1: b3[3], p2: t3[3], style: 'visible' }, { p1: b3[2], p2: t3[2], style: 'hidden' },
+      );
+      primitives3D.push({ kind: 'pyramid', size: s, height: h, zOffset: 0, color: '#6b8375' });
+      break;
+    }
+
+    case 'prism-horizontal': {
+      // Horizontal rectangular prism lying on its rectangular face on HP
+      segments.push(...buildIsoBox(h, s * 0.72, s * 0.72, 0, sf));
+      primitives3D.push({ kind: 'box', size: s * 0.72, height: s * 0.72, zOffset: 0, color: '#587162' });
+      break;
+    }
+
+    case 'cylinder-horizontal': {
+      // Cylinder lying horizontally along X axis on a generator on HP
+      const r = s / 2;
+      const halfL = h / 2;
+      const leftPts = Array.from({ length: 36 }, (_, i) => {
+        const a = (2 * Math.PI * i) / 36;
+        return projectIso({ x: -halfL, y: r * Math.cos(a), z: r + r * Math.sin(a) }, sf);
+      });
+      const rightPts = Array.from({ length: 36 }, (_, i) => {
+        const a = (2 * Math.PI * i) / 36;
+        return projectIso({ x: halfL, y: r * Math.cos(a), z: r + r * Math.sin(a) }, sf);
+      });
+      segments.push(...isoEllipseFromPoints(rightPts, 'visible'));
+      segments.push(...isoEllipseFromPoints(leftPts, 'hidden'));
+      segments.push(
+        { p1: projectIso({ x: -halfL, y: 0, z: 2 * r }, sf), p2: projectIso({ x: halfL, y: 0, z: 2 * r }, sf), style: 'visible' },
+        { p1: projectIso({ x: -halfL, y: 0, z: 0 }, sf), p2: projectIso({ x: halfL, y: 0, z: 0 }, sf), style: 'visible' },
+        { p1: projectIso({ x: -halfL - 4, y: 0, z: r }, sf), p2: projectIso({ x: halfL + 4, y: 0, z: r }, sf), style: 'axis' },
+      );
+      primitives3D.push({ kind: 'cylinder', size: s, height: h, zOffset: 0, color: '#4c6758' });
+      break;
+    }
+
+    case 'hemisphere-down': {
+      // Hemisphere with flat circular face resting ON HP (dome pointing UP)
+      const R = s / 2;
+      const botPts = buildIsoCirclePoints(0, 0, 0, R, sf, 36);
+      const cV = projectIso({ x: 0, y: 0, z: 0 }, sf).v;
+      for (let i = 0; i < botPts.length; i++) {
+        const nx = (i + 1) % botPts.length;
+        segments.push({ p1: botPts[i], p2: botPts[nx], style: (botPts[i].v + botPts[nx].v) / 2 <= cV ? 'visible' : 'hidden' });
+      }
+      const center = projectIso({ x: 0, y: 0, z: 0 }, sf);
+      const d = `M ${(center.u - R).toFixed(2)} ${(-center.v).toFixed(2)} A ${R.toFixed(2)} ${R.toFixed(2)} 0 0 1 ${(center.u + R).toFixed(2)} ${(-center.v).toFixed(2)}`;
+      arcs.push({ d, style: 'visible' });
+      primitives3D.push({ kind: 'hemisphere', size: s, height: R, zOffset: 0, color: '#6e7e75' });
       break;
     }
   }

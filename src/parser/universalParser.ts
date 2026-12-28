@@ -24,6 +24,19 @@ import {
 } from '../solvers/universalSectionSolver.ts';
 import { resolveBaseRotationAngle, resolveSolidOrientation } from '../solvers/universalSolidTransformer.ts';
 
+import {
+  extractBaseEdgeMm,
+  extractBaseOrientation,
+  extractDiameterMm,
+  routeModule,
+  sanitizePrompt as globalSanitizePrompt,
+  type BaseOrientationFlag,
+  type RoutedModule,
+} from './sanitizeAndRoute.ts';
+
+export { sanitizePrompt } from './sanitizeAndRoute.ts';
+export { routeModule, extractBaseOrientation, extractDiameterMm, extractBaseEdgeMm } from './sanitizeAndRoute.ts';
+
 export type ParsedLessonId =
   | 'm1-points'
   | 'm1-lines'
@@ -40,6 +53,8 @@ export interface ParsedChip {
 export interface ParsedQuestion {
   raw: string;
   normalized: string;
+  routedModule?: RoutedModule;
+  baseOrientation?: BaseOrientationFlag;
   lessonId: ParsedLessonId;
   modeLabel: string;
   pointParams?: Partial<PointParams>;
@@ -98,58 +113,9 @@ export const SAMPLE_QUESTIONS: SampleQuestion[] = [
   },
 ];
 
-const SYNONYMS: [RegExp, string][] = [
-  [/\bground(?:\s+plane)?\b/gi, 'HP'],
-  [/\belevation\b/gi, 'front view'],
-  [/\bplan\b/gi, 'top view'],
-  [/\baltitude\b/gi, 'height'],
-  [/\bpicture\s+plane\b/gi, 'PP'],
-  [/\bstation\s+point\b/gi, 'SP'],
-  [/\bhorizontal\s+trace\b/gi, 'HT'],
-  [/\bvertical\s+trace\b/gi, 'VT'],
-  [/\bauxiliary\s+inclined\s+plane\b/gi, 'AIP'],
-  [/\bauxiliary\s+vertical\s+plane\b/gi, 'AVP'],
-  [/\bin-front\b/gi, 'in front'],
-  [/°|deg(?:rees?)?|º/gi, ' deg '],
-  [/∅|ø|\bdia(?:meter)?\b/gi, ' diameter '],
-  [/\bmm\b/gi, ' mm '],
-];
-
-/**
- * Strips LaTeX math wrappers (`$`, `\text{...}`, `\mathrm{...}`, `^\circ`, etc.)
- * before synonym normalization & regex parsing so inputs like `$30\text{ mm}$`
- * and `$\theta = 45^\circ$` parse accurately instead of falling back to defaults.
- */
-export function sanitizePrompt(raw: string): string {
-  return raw
-    .replace(/\r?\n|\r/g, ' ')
-    .replace(/\$\$/g, ' ')
-    .replace(/\$/g, ' ')
-    .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|left|right)\s*\{([^}]*)\}/g, ' $1 ')
-    .replace(/\^\s*\{\s*\\circ\s*\}/g, ' deg ')
-    .replace(/\^\s*\\circ/g, ' deg ')
-    .replace(/\\circ/g, ' deg ')
-    .replace(/\\times/g, '×')
-    .replace(/\\(?:varnothing|emptyset)/g, ' diameter ')
-    .replace(/\\perp/g, ' perpendicular ')
-    .replace(/\\parallel/g, ' parallel ')
-    .replace(/\\theta/g, ' theta ')
-    .replace(/\\phi/g, ' phi ')
-    .replace(/\\alpha/g, ' alpha ')
-    .replace(/\\beta/g, ' beta ')
-    .replace(/\\deg/g, ' deg ')
-    .replace(/[{}]/g, ' ')
-    .replace(/\\/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 export function normalizePrompt(raw: string): string {
-  let out = sanitizePrompt(raw);
-  for (const [pattern, replacement] of SYNONYMS) {
-    out = out.replace(pattern, replacement);
-  }
-  return out.replace(/\s+/g, ' ').trim();
+  // Mandatory first step across ALL modules (1–5): strip LaTeX & normalize synonyms
+  return globalSanitizePrompt(raw);
 }
 
 function num(pattern: RegExp, text: string): number | null {
@@ -199,22 +165,14 @@ function detectHeight(t: string): number | null {
 }
 
 function detectBaseSize(t: string, isCurved: boolean): { size: number | null; width: number | null; fromRadius: boolean } {
-  const rect = t.match(/(\d+(?:\.\d+)?)\s*(?:mm)?\s*[x×]\s*(\d+(?:\.\d+)?)\s*(?:mm)?/);
-  if (rect && !isCurved) {
-    const a = Number(rect[1]);
-    const b = Number(rect[2]);
-    if (a > 0 && b > 0) return { size: Math.max(a, b), width: Math.min(a, b), fromRadius: false };
-  }
   if (isCurved) {
-    const dia = num(/(?:base\s+)?diameter\s*(?:of|is|=|:)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm)?/, t);
-    if (dia !== null) return { size: dia, width: null, fromRadius: false };
-    const rad = num(/(?:base\s+)?radius\s*(?:of|is|=|:)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm)?/, t);
-    if (rad !== null) return { size: rad * 2, width: null, fromRadius: true };
+    const dia = extractDiameterMm(t);
+    if (dia.value !== null) return { size: dia.value, width: null, fromRadius: dia.fromRadius };
   }
-  const edge = num(/(?:base\s+edge|base\s+side|base\s+size|side\s+of\s+(?:the\s+)?base|edge\s+of\s+(?:the\s+)?base|side|edge|base)\s*(?:of|is|=|:)?\s*(\d+(?:\.\d+)?)\s*(?:mm|cm)?/, t);
-  if (edge !== null) return { size: edge, width: null, fromRadius: false };
-  const anyDia = num(/diameter\s*(?:of|is|=|:)?\s*(\d+(?:\.\d+)?)/, t);
-  if (anyDia !== null) return { size: anyDia, width: null, fromRadius: false };
+  const edge = extractBaseEdgeMm(t);
+  if (edge.size !== null) return { size: edge.size, width: edge.width, fromRadius: false };
+  const anyDia = extractDiameterMm(t);
+  if (anyDia.value !== null) return { size: anyDia.value, width: null, fromRadius: anyDia.fromRadius };
   return { size: null, width: null, fromRadius: false };
 }
 
@@ -292,8 +250,17 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
     let shapeLabel = 'Square Prism';
     if (hasPrism && hasSphere) { shape = 'prism-sphere'; shapeLabel = 'Prism + Sphere'; }
     else if (hasPrism && hasCyl) { shape = 'prism-cylinder'; shapeLabel = 'Prism + Cylinder'; }
+    else if (hasHemisphere && /flat\s*(?:face\s*)?down|resting\s+on\s+flat/.test(t)) { shape = 'hemisphere-down'; shapeLabel = 'Hemisphere (Flat Down)'; }
     else if (hasHemisphere) { shape = 'hemisphere'; shapeLabel = 'Hemisphere'; }
     else if (hasSphere) { shape = 'sphere'; shapeLabel = 'Sphere'; }
+    else if (/frustum/.test(t) && hasCone) { shape = 'frustum-cone'; shapeLabel = 'Frustum of Cone'; }
+    else if (/frustum/.test(t) && hasPyr) { shape = 'frustum-pyramid'; shapeLabel = 'Frustum of Pyramid'; }
+    else if (hasCyl && /horizontal|lying|generator/.test(t)) { shape = 'cylinder-horizontal'; shapeLabel = 'Cylinder (Horizontal)'; }
+    else if (hasPrism && /horizontal|lying|rectangular\s+face/.test(t)) { shape = 'prism-horizontal'; shapeLabel = 'Prism (Horizontal)'; }
+    else if (hasPrism && /hexag/.test(t)) { shape = 'prism-hexagonal'; shapeLabel = 'Hexagonal Prism'; }
+    else if (hasPrism && /pentag/.test(t)) { shape = 'prism-pentagonal'; shapeLabel = 'Pentagonal Prism'; }
+    else if (hasPyr && /hexag/.test(t)) { shape = 'pyramid-hexagonal'; shapeLabel = 'Hexagonal Pyramid'; }
+    else if (hasPyr && /pentag/.test(t)) { shape = 'pyramid-pentagonal'; shapeLabel = 'Pentagonal Pyramid'; }
     else if (hasCube) { shape = 'cube'; shapeLabel = 'Cube'; }
     else if (hasCyl) { shape = 'cylinder'; shapeLabel = 'Cylinder'; }
     else if (hasCone) { shape = 'cone'; shapeLabel = 'Cone'; }
@@ -301,8 +268,8 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
 
     const base = detectBaseSize(t, hasCyl || hasCone || hasSphere || hasHemisphere);
     const h = detectHeight(t);
-    const size = clamp(base.size ?? 46, 26, 56);
-    const height = clamp(h ?? (hasCube ? size : 58), 30, 74);
+    const size = clamp(base.size ?? 46, 20, 80);
+    const height = clamp(h ?? (hasCube ? size : 58), 25, 100);
 
     if (base.size === null) warnings.push('Base size/diameter not found — using 46 mm.');
     derivationSteps.push(
@@ -470,8 +437,8 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
   const heightRaw = detectHeight(t);
 
   if (isDev || isSection) {
-    const baseSize = clamp(base.size ?? (isCurved ? 36 : 28), 20, 44);
-    const height = clamp(heightRaw ?? 60, 40, 76);
+    const baseSize = clamp(base.size ?? (isCurved ? 36 : 28), 18, 80);
+    const height = clamp(heightRaw ?? 60, 28, 100);
 
     // Cutting plane anchor height
     let cutHeight: number;
@@ -499,22 +466,31 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
       }
     }
 
-    // Detect Stage 2 resting mode (base_on_hp / resting_on_triangular_face / resting_on_slant_edge)
+    // Detect Stage 2 resting mode (base_on_hp / resting_on_triangular_face / resting_on_slant_edge / freely_suspended_corner)
     let restingMode: SectionParams['restingMode'] = 'base_on_hp';
-    if (/rest(?:s|ing)?\s+on\s+(?:the\s+)?(?:hp|h\.?p\.?)?\s*(?:on\s+)?(?:one\s+of\s+(?:the|its)\s+|a\s+|an\s+|its\s+)?(?:triangular|slant)\s+faces?|face[- ]resting/.test(t) && detectedKind === 'pyramid') {
+    if (/freely\s+suspended\s+from\s+(?:one\s+of\s+(?:the|its)\s+|a\s+)?(?:base\s+)?corners?/.test(t)) {
+      restingMode = 'freely_suspended_corner';
+    } else if (/rest(?:s|ing)?\s+on\s+(?:the\s+)?(?:hp|h\.?p\.?)?\s*(?:on\s+)?(?:one\s+of\s+(?:the|its)\s+|a\s+|an\s+|its\s+)?(?:triangular|slant)\s+faces?|face[- ]resting/.test(t) && detectedKind === 'pyramid') {
       restingMode = 'resting_on_triangular_face';
     } else if (/rest(?:s|ing)?\s+on\s+(?:the\s+)?(?:hp|h\.?p\.?)?\s*(?:on\s+)?(?:one\s+of\s+(?:the|its)\s+|a\s+|an\s+|its\s+)?slant\s+edge|edge[- ]resting/.test(t) && detectedKind === 'pyramid') {
       restingMode = 'resting_on_slant_edge';
     }
 
-    // Resolve base polygon orientation (e.g. "two sides parallel to VP" = 0°, "perpendicular to VP" = 180°/n)
+    // Detect AIP vs AVP section plane
+    const cutPlaneMode: SectionParams['cutPlaneMode'] =
+      /\bavp\b|perpendicular\s+to\s+(?:the\s+)?hp\s+and\s+inclined/.test(t) ? 'AVP' : 'AIP';
+
+    // Extract explicit base orientation flag & angle
+    const orientInfo = extractBaseOrientation(sides, normalized);
     const baseRot = resolveBaseRotationAngle(sides, normalized);
     derivationSteps.push(
       restingMode === 'resting_on_triangular_face'
         ? 'Stage 2 Tilt: slant face rotated flat onto z = 0 (XY line)'
         : restingMode === 'resting_on_slant_edge'
           ? 'Stage 2 Tilt: slant edge rotated flat onto z = 0 (XY line)'
-          : baseRot.reason,
+          : restingMode === 'freely_suspended_corner'
+            ? 'Stage 2 Tilt: CG vertically below suspension corner'
+            : `${orientInfo.label} [${orientInfo.flag}]`,
     );
 
     // Check for IMPLICIT true-shape target altitude (e.g. "isosceles triangle of altitude 45 mm")
@@ -565,6 +541,8 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
     return {
       raw: cleaned,
       normalized,
+      routedModule: routeModule(normalized),
+      baseOrientation: orientInfo.flag,
       lessonId: isDev ? 'm3-dev' : 'm3-sections',
       modeLabel: targetIsoscelesAltitude !== undefined
         ? 'Module 3 · Face-Resting Isosceles Solver'
@@ -572,7 +550,7 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
           ? 'Module 3 · Implicit True Shape Solver'
           : isDev
             ? 'Module 3 · Development'
-            : 'Module 3 · Section',
+            : `Module 3 · Section (${cutPlaneMode})`,
       sectionParams: {
         kind: detectedKind,
         sides,
@@ -583,6 +561,7 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
         cutAngleDeg,
         distanceY: 28,
         restingMode,
+        cutPlaneMode,
         targetIsoscelesAltitude,
       },
       chips,
@@ -593,8 +572,8 @@ export function parseCustomQuestion(raw: string): ParsedQuestion {
   }
 
   // ── 5. Module 2: Universal Rigid-Body Solid Orientation ──
-  const baseSize = clamp(base.size ?? (isCurved ? 34 : 28), 18, 44);
-  const height = clamp(heightRaw ?? 56, 28, 76);
+  const baseSize = clamp(base.size ?? (isCurved ? 34 : 28), 16, 80);
+  const height = clamp(heightRaw ?? 56, 24, 100);
   const explicitAxisHP = detectAngleTo('hp', t);
   const explicitVP = detectAngleTo('vp', t);
 

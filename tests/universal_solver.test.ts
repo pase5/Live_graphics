@@ -187,3 +187,14 @@ test('Module 3 Reverse Solver: Face-resting pentagonal pyramid (a=30, H=65, H_tr
   assert.equal(q.sectionParams?.targetIsoscelesAltitude, 45);
   assert.ok(Math.abs((q.sectionParams?.cutAngleDeg ?? 0) - 33.7) < 0.25);
 });
+
+test('Exact Benchmark: Cone development with Ø=50 mm, H=70 mm does NOT clamp to 44 mm -> L=74.3 mm, Sector=121.1°', () => {
+  const q = parseCustomQuestion('Draw the development of a cone of base diameter 50 mm and height 70 mm resting on HP, cut by a plane inclined at 45° to HP bisecting the axis.');
+  assert.equal(q.lessonId, 'm3-dev');
+  assert.equal(q.sectionParams?.baseSize, 50);
+  assert.equal(q.sectionParams?.height, 70);
+
+  const m = buildSectionModel(q.sectionParams as Parameters<typeof buildSectionModel>[0]);
+  assert.ok(Math.abs((m.devSlantLength ?? 0) - 74.33) < 0.1, `Expected L=74.33 mm, got ${m.devSlantLength}`);
+  assert.ok(Math.abs((m.devSectorAngleDeg ?? 0) - 121.08) < 0.15, `Expected sector=121.08°, got ${m.devSectorAngleDeg}`);
+});

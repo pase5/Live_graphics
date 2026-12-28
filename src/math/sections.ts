@@ -19,7 +19,10 @@ import type { SolidKind } from './solids.ts';
 export type SectionRestingMode =
   | 'base_on_hp'
   | 'resting_on_triangular_face'
-  | 'resting_on_slant_edge';
+  | 'resting_on_slant_edge'
+  | 'freely_suspended_corner';
+
+export type CutPlaneMode = 'AIP' | 'AVP';
 
 export interface SectionParams {
   kind: SolidKind;
@@ -27,10 +30,11 @@ export interface SectionParams {
   baseSize: number;    // edge length or diameter (mm)
   height: number;      // axis height (mm)
   baseAngleDeg: number;
-  cutHeight: number;   // height where section plane meets axis (mm) for base_on_hp
-  cutAngleDeg: number; // angle of section plane with HP (0°–75°)
+  cutHeight: number;   // height where AIP meets axis (or Y-offset from axis for AVP)
+  cutAngleDeg: number; // angle of section plane with HP (AIP) or VP (AVP)
   distanceY: number;   // axis distance in front of VP
   restingMode?: SectionRestingMode;
+  cutPlaneMode?: CutPlaneMode;
   /** When set on a face-resting pyramid, overrides True Shape to exact a × H_true isosceles triangle */
   targetIsoscelesAltitude?: number;
 }
@@ -63,8 +67,11 @@ export interface SectionModel {
   planeAnchorX: number;
   planeAnchorZ: number;
   planeSlope: number;
+  cutPlaneMode: CutPlaneMode;
   vtStartFV: Vec2;
   vtEndFV: Vec2;
+  htStartTV: Vec2;
+  htEndTV: Vec2;
   // 2D orthographic projections
   baseTV: Vec2[];
   cutTV: Vec2[];
@@ -175,8 +182,10 @@ function dedupePoints(pts: Vec3[], tol = 1e-3): Vec3[] {
 
 export function buildSectionModel(params: SectionParams): SectionModel {
   const restingMode: SectionRestingMode = params.restingMode ?? 'base_on_hp';
+  const cutPlaneMode: CutPlaneMode = params.cutPlaneMode ?? 'AIP';
   const isCurved = params.kind === 'cylinder' || params.kind === 'cone';
   const isPyramidLike = params.kind === 'pyramid' || params.kind === 'cone';
+  // Use 36 segments for crisp smooth curved sections; developments use exact 12 equal divisions!
   const n = isCurved ? 36 : Math.max(3, Math.min(8, Math.round(params.sides)));
 
   const R = isCurved
@@ -258,13 +267,35 @@ export function buildSectionModel(params: SectionParams): SectionModel {
     topVerts = baseVerts.map(() => ({ ...apex }));
     planeAnchorX = pivotX + shiftXForCenter;
     planeAnchorZ = 0;
+  } else if (restingMode === 'freely_suspended_corner') {
+    // Align the line from the suspension corner through CG (H/4 pyramid/cone, H/2 prism/cyl) strictly vertical!
+    const gZ = params.height * (isPyramidLike ? 0.25 : 0.5);
+    const pivotX = R;
+    const tiltRad = Math.atan2(R, gZ);
+    const tiltedBase = stage1Base.map((p) => rotateAboutPivotY(p, pivotX, tiltRad));
+    const tiltedTop = stage1Top.map((p) => rotateAboutPivotY(p, pivotX, tiltRad));
+    const tiltedApex = rotateAboutPivotY(stage1Apex, pivotX, tiltRad);
+    const minZ = Math.min(...tiltedBase.map((p) => p.z), ...tiltedTop.map((p) => p.z));
+    const allX = [...tiltedBase.map((p) => p.x), ...tiltedTop.map((p) => p.x)];
+    shiftXForCenter = -(Math.min(...allX) + Math.max(...allX)) / 2;
+    baseVerts = tiltedBase.map((p) => ({ x: p.x + shiftXForCenter, y: p.y, z: p.z - minZ }));
+    topVerts = tiltedTop.map((p) => ({ x: p.x + shiftXForCenter, y: p.y, z: p.z - minZ }));
+    apex = { x: tiltedApex.x + shiftXForCenter, y: tiltedApex.y, z: tiltedApex.z - minZ };
+    planeAnchorX = 0;
+    planeAnchorZ = Math.max(10, params.cutHeight);
   }
 
-  // ── Cutting Plane Equation: z = planeAnchorZ + (x - planeAnchorX) * tan(θ) ──
+  // ── Cutting Plane Equation ──
+  // AIP (perp VP, inclined θ to HP): z = planeAnchorZ + (x - planeAnchorX) * tan(θ)
+  // AVP (perp HP, inclined φ to VP): (y - distanceY) = offsetY + (x - planeAnchorX) * tan(φ)
   const clampedAngle = Math.max(0, Math.min(75, params.cutAngleDeg));
   const thR = degToRad(clampedAngle);
   const slope = Math.tan(thR);
-  const signedDist = (p: Vec3) => p.z - (planeAnchorZ + (p.x - planeAnchorX) * slope);
+  const avpOffsetY = Math.min(R * 0.85, Math.max(-R * 0.85, params.cutHeight - params.height / 2));
+  const signedDist = (p: Vec3) =>
+    cutPlaneMode === 'AVP'
+      ? (p.y - params.distanceY) - (avpOffsetY + (p.x - planeAnchorX) * slope)
+      : p.z - (planeAnchorZ + (p.x - planeAnchorX) * slope);
 
   // Build closed B-Rep face list
   const allFaces: Vec3[][] = [];
@@ -316,10 +347,16 @@ export function buildSectionModel(params: SectionParams): SectionModel {
   // Project intersection points into the plane's orthonormal (u, v) basis and sort CCW
   const cosT = Math.cos(thR);
   const sinT = Math.sin(thR);
-  const toPlaneUV = (p: Vec3): Vec2 => ({
-    u: (p.x - planeAnchorX) * cosT + (p.z - planeAnchorZ) * sinT,
-    v: -(p.y - params.distanceY),
-  });
+  const toPlaneUV = (p: Vec3): Vec2 =>
+    cutPlaneMode === 'AVP'
+      ? {
+          u: (p.x - planeAnchorX) * cosT + (p.y - params.distanceY - avpOffsetY) * sinT,
+          v: p.z,
+        }
+      : {
+          u: (p.x - planeAnchorX) * cosT + (p.z - planeAnchorZ) * sinT,
+          v: -(p.y - params.distanceY),
+        };
 
   let cutPolygon3D: Vec3[] = uniqueCutPts;
   if (uniqueCutPts.length >= 3) {
@@ -399,27 +436,30 @@ export function buildSectionModel(params: SectionParams): SectionModel {
     wasClipped.push(clampedT < 1 - 1e-4 && clampedT > 1e-4);
   }
 
-  // VT line span in Front View
+  // VT (AIP in FV) and HT (AVP in TV) trace line spans
   const allXs = [...baseVerts.map((p) => p.x), ...topVerts.map((p) => p.x)];
   const vtMinX = Math.min(...allXs) - 10;
   const vtMaxX = Math.max(...allXs) + 12;
   const vtStartFV: Vec2 = { u: vtMinX, v: planeAnchorZ + (vtMinX - planeAnchorX) * slope };
   const vtEndFV: Vec2 = { u: vtMaxX, v: planeAnchorZ + (vtMaxX - planeAnchorX) * slope };
+  const htStartTV: Vec2 = { u: vtMinX, v: -(params.distanceY + avpOffsetY + (vtMinX - planeAnchorX) * slope) };
+  const htEndTV: Vec2 = { u: vtMaxX, v: -(params.distanceY + avpOffsetY + (vtMaxX - planeAnchorX) * slope) };
 
-  // Lateral Surface Development (from Stage 1 unrolled true lengths)
+  // Lateral Surface Development (exact 12 equal divisions for curved cylinders & cones!)
   const devOutlineBase: DevPoint2D[] = [];
   const devOutlineTop: DevPoint2D[] = [];
   const devCutCurve: DevPoint2D[] = [];
+  const devN = isCurved ? 12 : n;
 
   if (!isPyramidLike) {
-    const edgeLen = isCurved ? (2 * Math.PI * R) / n : params.baseSize;
-    for (let i = 0; i <= n; i++) {
-      const idx = i % n;
+    const edgeLen = isCurved ? (2 * Math.PI * R) / devN : params.baseSize;
+    for (let i = 0; i <= devN; i++) {
+      const idx = isCurved ? (i * 3) % n : i % n;
       const x = i * edgeLen;
-      const lbl = isCurved ? (i % 4 === 0 ? `${Math.round(i / 4) % 9 + 1}` : '') : (LABELS[idx] ?? `P${idx + 1}`);
+      const lbl = isCurved ? `${(i % 12) + 1}` : (LABELS[idx] ?? `P${idx + 1}`);
       devOutlineBase.push({ x, y: 0, label: lbl });
       devOutlineTop.push({ x, y: params.height, label: lbl ? `${lbl}₁` : '' });
-      devCutCurve.push({ x, y: Math.max(0, Math.min(params.height, cutHeights[idx])), label: lbl ? `p${idx + 1}` : '' });
+      devCutCurve.push({ x, y: Math.max(0, Math.min(params.height, cutHeights[idx])), label: lbl ? `p${(i % devN) + 1}` : '' });
     }
     return {
       params,
@@ -441,8 +481,11 @@ export function buildSectionModel(params: SectionParams): SectionModel {
       planeAnchorX,
       planeAnchorZ,
       planeSlope: slope,
+      cutPlaneMode,
       vtStartFV,
       vtEndFV,
+      htStartTV,
+      htEndTV,
       baseTV: baseVerts.map(projectTV),
       cutTV: cutPolygon3D.map(projectTV),
       baseFV: baseVerts.map(projectFV),
@@ -454,22 +497,22 @@ export function buildSectionModel(params: SectionParams): SectionModel {
       devOutlineBase,
       devOutlineTop,
       devCutCurve,
-      devTotalWidth: n * edgeLen,
+      devTotalWidth: devN * edgeLen,
     };
   }
 
-  // Radial-line development (uses TRUE slant length L!)
+  // Radial-line development (exact 12 equal divisions for cones, true slant length L, exact sector Φ = (R/L)×360°!)
   const L = Math.hypot(R, params.height);
   const dAngle = isCurved
-    ? (2 * Math.PI * R) / (L * n)
+    ? (2 * Math.PI * R) / (L * devN)
     : 2 * Math.asin(Math.min(0.999, params.baseSize / (2 * L)));
-  const totalSectorRad = dAngle * n;
+  const totalSectorRad = dAngle * devN;
   const startAngle = -Math.PI / 2 - totalSectorRad / 2;
 
-  for (let i = 0; i <= n; i++) {
-    const idx = i % n;
+  for (let i = 0; i <= devN; i++) {
+    const idx = isCurved ? (i * 3) % n : i % n;
     const ang = startAngle + i * dAngle;
-    const lbl = isCurved ? (i % 4 === 0 ? `${Math.round(i / 4) % 9 + 1}` : '') : (LABELS[idx] ?? `P${idx + 1}`);
+    const lbl = isCurved ? `${(i % 12) + 1}` : (LABELS[idx] ?? `P${idx + 1}`);
     devOutlineBase.push({ x: L * Math.cos(ang), y: L * Math.sin(ang), label: lbl });
     devOutlineTop.push({ x: 0, y: 0, label: i === 0 ? 'O' : '' });
     const c = cutPoints[idx];
@@ -477,7 +520,7 @@ export function buildSectionModel(params: SectionParams): SectionModel {
     devCutCurve.push({
       x: distFromApex * Math.cos(ang),
       y: distFromApex * Math.sin(ang),
-      label: lbl ? `p${idx + 1}` : '',
+      label: lbl ? `p${(i % devN) + 1}` : '',
     });
   }
 
@@ -501,8 +544,11 @@ export function buildSectionModel(params: SectionParams): SectionModel {
     planeAnchorX,
     planeAnchorZ,
     planeSlope: slope,
+    cutPlaneMode,
     vtStartFV,
     vtEndFV,
+    htStartTV,
+    htEndTV,
     baseTV: baseVerts.map(projectTV),
     cutTV: cutPolygon3D.map(projectTV),
     baseFV: baseVerts.map(projectFV),

@@ -10,6 +10,7 @@
 
 import { formatDeg, formatMm, projectFV, projectTV, type Vec2 } from '../math/projection.ts';
 import { getSolidTitle, type SolidModel } from '../math/solids.ts';
+import { BIS_LINE_STYLES, deoverlapLabels, sortByBisPriority, type BisLineType, type LabelPlacement } from '../rendering/bisLineStyles.ts';
 import {
   createBounds,
   DRAFT_COLORS,
@@ -17,7 +18,6 @@ import {
   svgAngleArc,
   svgLinearDimension,
   svgLine,
-  svgPoint,
   svgText,
   wrapSvg,
 } from './drafting.ts';
@@ -140,7 +140,7 @@ export function renderSolidSvg(model: SolidModel, opts: SolidSvgOptions): string
     }
   }
 
-  // Helper to draw a projected orthographic view
+  // Helper to draw a projected orthographic view strictly in BIS IS:10714 coincidence priority order
   const drawView = (
     view: SolidModel['frontView'],
     suffix: string,
@@ -149,51 +149,50 @@ export function renderSolidSvg(model: SolidModel, opts: SolidSvgOptions): string
     includeHiddenHere = true,
   ) => {
     const out: string[] = [];
-    // Draw hidden lines first so visible/silhouette lines sit cleanly on top
+    const drawItems: { bisType: BisLineType; render: () => string }[] = [];
+
+    // Type G: Axis line (chain thin)
+    drawItems.push({
+      bisType: 'G',
+      render: () => svgLine(view.axis.p1, view.axis.p2, DRAFT_COLORS.axis, BIS_LINE_STYLES.G.strokeWidth, BIS_LINE_STYLES.G.dashArray, viewOpacity),
+    });
+
+    // Type E: Hidden edges (dashed)
     if (opts.showHidden && includeHiddenHere) {
       for (const e of view.edges) {
         if (e.visibility !== 'hidden') continue;
-        out.push(
-          svgLine(e.p1, e.p2, DRAFT_COLORS.hidden, 0.95, '4.5 2.8', viewOpacity * 0.95),
-        );
+        drawItems.push({
+          bisType: 'E',
+          render: () => svgLine(e.p1, e.p2, DRAFT_COLORS.hidden, BIS_LINE_STYLES.E.strokeWidth, BIS_LINE_STYLES.E.dashArray, viewOpacity * 0.95),
+        });
       }
     }
-    // Axis line (chain thin)
-    out.push(
-      svgLine(view.axis.p1, view.axis.p2, DRAFT_COLORS.axis, 0.85, '9 2.2 1.6 2.2', viewOpacity),
-    );
-    // Visible internal edges
+
+    // Type A: Visible & silhouette edges (thickest continuous outline — always drawn LAST / on top!)
     for (const e of view.edges) {
-      if (e.visibility !== 'visible') continue;
-      out.push(
-        svgLine(
+      if (e.visibility !== 'visible' && e.visibility !== 'silhouette') continue;
+      const isSil = e.visibility === 'silhouette';
+      drawItems.push({
+        bisType: 'A',
+        render: () => svgLine(
           e.p1,
           e.p2,
           isActiveStep ? DRAFT_COLORS.active : DRAFT_COLORS.visible,
-          isActiveStep ? 1.85 : 1.35,
+          isActiveStep ? 2.15 : (isSil ? BIS_LINE_STYLES.A.strokeWidth : 1.45),
           '',
           viewOpacity,
         ),
-      );
-    }
-    // Silhouette outer contour edges (thickest continuous outline per BIS SP:46)
-    for (const e of view.edges) {
-      if (e.visibility !== 'silhouette') continue;
-      out.push(
-        svgLine(
-          e.p1,
-          e.p2,
-          isActiveStep ? DRAFT_COLORS.active : DRAFT_COLORS.visible,
-          isActiveStep ? 2.1 : 1.75,
-          '',
-          viewOpacity,
-        ),
-      );
+      });
     }
 
-    // Vertex labels
+    for (const item of sortByBisPriority(drawItems)) {
+      out.push(item.render());
+    }
+
+    // Vertex labels with collision-avoidance deoverlap pass
     if (opts.showLabels && (step === 0 || step >= 4)) {
       const seen = new Set<string>();
+      const rawLabels: (LabelPlacement & { dotPos: Vec2; color: string })[] = [];
       for (const vt of view.vertices) {
         if (!vt.label) continue;
         const key = `${Math.round(vt.pos.u)}_${Math.round(vt.pos.v)}`;
@@ -201,7 +200,20 @@ export function renderSolidSvg(model: SolidModel, opts: SolidSvgOptions): string
         seen.add(key);
         const text = vt.visible ? `${vt.label}${suffix}` : `(${vt.label}${suffix})`;
         const color = vt.visible ? DRAFT_COLORS.visible : DRAFT_COLORS.hidden;
-        out.push(svgPoint(vt.pos, text, color, 2.8, suffix === "'" ? -4.2 : 5.5, 1.3, 5.1));
+        rawLabels.push({
+          x: vt.pos.u + 3.2,
+          y: vt.pos.v + (suffix === "'" ? 4.4 : -5.2),
+          text,
+          dotPos: vt.pos,
+          color,
+        });
+      }
+      const placed = deoverlapLabels(rawLabels);
+      for (let i = 0; i < placed.length; i++) {
+        const p = placed[i];
+        const orig = rawLabels[i];
+        out.push(`<circle cx="${orig.dotPos.u.toFixed(2)}" cy="${(-orig.dotPos.v).toFixed(2)}" r="1.25" fill="${orig.color}"/>`);
+        out.push(svgText(p.x, p.y, p.text, orig.color, 5.0, '600', 'start', true));
       }
     }
     return out.join('');

@@ -9,6 +9,8 @@ import { ISO_SCALE, type IsoModel } from '../math/isometric.ts';
 import type { LineModel, PointModel } from '../math/pointsLines.ts';
 import { formatDeg, formatMm, type Vec2 } from '../math/projection.ts';
 import type { SectionModel } from '../math/sections.ts';
+import { BIS_LINE_STYLES } from '../rendering/bisLineStyles.ts';
+import type { PerspectiveResult } from '../solvers/obliqueAndPerspective.ts';
 import {
   createBounds,
   DRAFT_COLORS,
@@ -264,15 +266,14 @@ export function renderSectionSvg(
       ].join(' ');
       body.push(`<polygon points="${polyPts}" fill="#e6eee8" fill-opacity="0.65" stroke="${DRAFT_COLORS.visible}" stroke-width="1.6"/>`);
 
-      // Vertical fold lines / generators
+      // Vertical fold lines / all 12 equal generator divisions
       for (let i = 0; i < basePts.length; i++) {
-        if (model.isCurved && i % 3 !== 0) continue;
         body.push(
           svgLine(
             { u: basePts[i].x, v: 0 },
             { u: cutPts[i].x, v: cutPts[i].y },
             DRAFT_COLORS.visible,
-            model.isCurved ? 0.55 : 0.9,
+            model.isCurved ? 0.6 : 0.9,
           ),
         );
         if (basePts[i].label) {
@@ -309,9 +310,8 @@ export function renderSectionSvg(
     ].join(' ');
     body.push(`<polygon points="${polyPts}" fill="#f3ede2" fill-opacity="0.7" stroke="${DRAFT_COLORS.visible}" stroke-width="1.5"/>`);
 
-    // Construction radial lines from apex O to base
+    // Construction radial lines from apex O to all 12 equal base divisions
     for (let i = 0; i < basePts.length; i++) {
-      if (model.isCurved && i % 3 !== 0) continue;
       body.push(
         svgLine({ u: 0, v: 0 }, { u: basePts[i].x, v: basePts[i].y }, DRAFT_COLORS.projector, 0.55, '2.5 2'),
       );
@@ -386,9 +386,22 @@ export function renderSectionSvg(
   // Axis line in FV
   body.push(svgLine({ u: 0, v: -2 }, { u: 0, v: model.params.height + 5 }, DRAFT_COLORS.axis, 0.75, '8 2 1.5 2'));
 
-  // Cutting Plane Line VT in FV
-  body.push(svgLine(model.vtStartFV, model.vtEndFV, DRAFT_COLORS.section, 1.85, '10 2.5 2 2.5'));
-  body.push(svgText(model.vtEndFV.u + 2, model.vtEndFV.v + 3, 'VT', DRAFT_COLORS.section, 5.5, '700', 'start', true));
+  // Cutting Plane Line: BIS Type H (chain thin with thick end-ticks!) — VT for AIP, HT for AVP
+  if (model.cutPlaneMode === 'AVP') {
+    body.push(svgLine(model.htStartTV, model.htEndTV, DRAFT_COLORS.section, BIS_LINE_STYLES.H.strokeWidth, BIS_LINE_STYLES.H.dashArray));
+    body.push(svgText(model.htEndTV.u + 2, model.htEndTV.v, 'HT (AVP)', DRAFT_COLORS.section, 5.2, '700', 'start', true));
+  } else {
+    body.push(svgLine(model.vtStartFV, model.vtEndFV, DRAFT_COLORS.section, BIS_LINE_STYLES.H.strokeWidth, BIS_LINE_STYLES.H.dashArray));
+    // Thick Type-H end-ticks per BIS IS:10714
+    const dxV = model.vtEndFV.u - model.vtStartFV.u;
+    const dyV = model.vtEndFV.v - model.vtStartFV.v;
+    const lV = Math.hypot(dxV, dyV) || 1;
+    const ux = (dxV / lV) * 5;
+    const uy = (dyV / lV) * 5;
+    body.push(svgLine(model.vtStartFV, { u: model.vtStartFV.u + ux, v: model.vtStartFV.v + uy }, DRAFT_COLORS.section, 2.5));
+    body.push(svgLine({ u: model.vtEndFV.u - ux, v: model.vtEndFV.v - uy }, model.vtEndFV, DRAFT_COLORS.section, 2.5));
+    body.push(svgText(model.vtEndFV.u + 2, model.vtEndFV.v + 3, 'VT', DRAFT_COLORS.section, 5.5, '700', 'start', true));
+  }
 
   // Top View base outline
   const baseTvPoly = model.baseTV.map((p) => `${sx(p.u)},${sy(p.v)}`).join(' ');
@@ -536,5 +549,50 @@ export function renderIsoSvg(model: IsoModel, opts: CommonSvgOpts): string {
     modeLabel,
     `Base ${formatMm(model.params.size)}mm → ${formatMm(model.effectiveSize)}mm  |  Scale = ${escapeXml(model.scaleFactor.toFixed(4))}`,
     20,
+  );
+}
+
+/* ──────────────────── MODULE 5: PERSPECTIVE PROJECTION ──────────────────── */
+export function renderPerspectiveSvg(res: PerspectiveResult, showGrid: boolean): string {
+  const b = createBounds();
+  const body: string[] = [];
+  for (const s of res.segments) {
+    includePoint(b, s.p1.u, s.p1.v);
+    includePoint(b, s.p2.u, s.p2.v);
+  }
+  const hlLeft = Math.min(b.minX - 24, res.vanishingLeft ? res.vanishingLeft.u - 10 : -40);
+  const hlRight = Math.max(b.maxX + 24, res.vanishingRight ? res.vanishingRight.u + 10 : 40);
+  includePoint(b, hlLeft, res.horizonY);
+  includePoint(b, hlRight, res.groundY - 6);
+
+  // Ground Line (GL) and Horizon Line (HL)
+  body.push(svgLine({ u: hlLeft, v: res.groundY }, { u: hlRight, v: res.groundY }, DRAFT_COLORS.projector, BIS_LINE_STYLES.G.strokeWidth, BIS_LINE_STYLES.G.dashArray));
+  body.push(svgText(hlLeft + 3, res.groundY + 4, 'GL', DRAFT_COLORS.projector, 4.8, '700', 'start', true));
+  body.push(svgLine({ u: hlLeft, v: res.horizonY }, { u: hlRight, v: res.horizonY }, DRAFT_COLORS.vp, BIS_LINE_STYLES.G.strokeWidth, BIS_LINE_STYLES.G.dashArray));
+  body.push(svgText(hlLeft + 3, res.horizonY + 4, 'HL', DRAFT_COLORS.vp, 4.8, '700', 'start', true));
+
+  // Central Plane vertical line (CP)
+  body.push(svgLine({ u: res.cpX, v: res.groundY - 6 }, { u: res.cpX, v: res.horizonY + 12 }, DRAFT_COLORS.axis, BIS_LINE_STYLES.B.strokeWidth, '2 2', 0.55));
+  body.push(svgPoint(res.vanishingCenter, 'CV / VP', DRAFT_COLORS.vp, 3, -5, 1.8, 4.5));
+  if (res.vanishingLeft) body.push(svgPoint(res.vanishingLeft, 'VL', DRAFT_COLORS.section, 0, -6, 2, 4.6));
+  if (res.vanishingRight) body.push(svgPoint(res.vanishingRight, 'VR', DRAFT_COLORS.section, 0, -6, 2, 4.6));
+
+  // Perspective edges (BIS priority: hidden first, visible Type A on top)
+  for (const s of res.segments) {
+    if (!s.hidden) continue;
+    body.push(svgLine(s.p1, s.p2, DRAFT_COLORS.hidden, BIS_LINE_STYLES.E.strokeWidth, BIS_LINE_STYLES.E.dashArray));
+  }
+  for (const s of res.segments) {
+    if (s.hidden) continue;
+    body.push(svgLine(s.p1, s.p2, DRAFT_COLORS.visible, BIS_LINE_STYLES.A.strokeWidth));
+  }
+
+  return wrapSvg(
+    b,
+    body.join(''),
+    showGrid,
+    res.params.angleDeg > 1 ? '2-Point Angular Perspective (PP/GP/SP)' : '1-Point Parallel Perspective (PP/GP/SP)',
+    `dSP=${res.params.spDistance}mm  |  Eye hSP=${res.params.spHeight}mm  |  Angle=${res.params.angleDeg}°`,
+    22,
   );
 }

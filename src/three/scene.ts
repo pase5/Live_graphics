@@ -750,14 +750,25 @@ export class GraphicsViewport {
       depthWrite: false,
     });
     const planeMesh = new THREE.Mesh(planeGeo, planeMat);
-    const basis = new THREE.Matrix4().makeBasis(
-      new THREE.Vector3(Math.cos(cutRad), Math.sin(cutRad), 0),
-      new THREE.Vector3(0, 0, -1),
-      new THREE.Vector3(-Math.sin(cutRad), Math.cos(cutRad), 0),
-    );
+    const basis =
+      model.cutPlaneMode === 'AVP'
+        ? new THREE.Matrix4().makeBasis(
+            new THREE.Vector3(Math.cos(cutRad), 0, Math.sin(cutRad)),
+            new THREE.Vector3(0, 1, 0),
+            new THREE.Vector3(-Math.sin(cutRad), 0, Math.cos(cutRad)),
+          )
+        : new THREE.Matrix4().makeBasis(
+            new THREE.Vector3(Math.cos(cutRad), Math.sin(cutRad), 0),
+            new THREE.Vector3(0, 0, -1),
+            new THREE.Vector3(-Math.sin(cutRad), Math.cos(cutRad), 0),
+          );
     planeMesh.quaternion.setFromRotationMatrix(basis);
     // Anchor plane strictly at (planeAnchorX, planeAnchorZ, distanceY) — sits on XY resting edge when face/edge-resting!
-    planeMesh.position.set(model.planeAnchorX, model.planeAnchorZ, model.params.distanceY);
+    planeMesh.position.set(
+      model.planeAnchorX,
+      model.cutPlaneMode === 'AVP' ? model.params.height / 2 : model.planeAnchorZ,
+      model.params.distanceY,
+    );
     this.modelGroup.add(planeMesh);
 
     const planeBorder = new THREE.LineSegments(
