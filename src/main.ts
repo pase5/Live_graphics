@@ -7,7 +7,7 @@
 import { BUDDY_CONTENT, getLiveBuddyTip } from './data/buddyCoach.ts';
 import curriculum from './data/lessons.json';
 import { buildIsoModel, type IsoParams, type IsoShapeKind } from './math/isometric.ts';
-import { buildLineModel, buildPointModel, type LineParams, type PointParams } from './math/pointsLines.ts';
+import { buildLineModel, buildLineModelFromSolved, buildPointModel, type LineParams, type PointParams } from './math/pointsLines.ts';
 import { formatDeg, formatMm } from './math/projection.ts';
 import { parseCustomQuestion, SAMPLE_QUESTIONS, type ParsedQuestion } from './math/questionParser.ts';
 import { buildSectionModel, type SectionParams } from './math/sections.ts';
@@ -494,7 +494,10 @@ function renderVisuals(): void {
       step: activeStep,
     });
   } else if (lesson.mode === 'line') {
-    const model = buildLineModel(state.line);
+    const model =
+      state.activeCustomQuestion?.solvedLine
+        ? buildLineModelFromSolved(state.activeCustomQuestion.solvedLine)
+        : buildLineModel(state.line);
     viewport.showOrthoPlanes();
     viewport.renderLine(model);
     svg = renderLineSvg(model, {
@@ -686,18 +689,22 @@ function renderSidebar(): void {
   // Active custom question card (shown right at the top when visualized from user text)
   if (state.activeCustomQuestion) {
     const q = state.activeCustomQuestion;
-    const esc = q.raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const stepsHtml = q.derivationSteps.length > 0
+      ? `<ul class="cq-steps">${q.derivationSteps.map((st) => `<li>${esc(st)}</li>`).join('')}</ul>`
+      : '';
     parts.push(`
       <div class="section-card slate">
         <div class="cq-active-head">
-          <span class="card-heading">Custom Question</span>
+          <span class="card-heading">${esc(q.modeLabel)}</span>
           <div class="chip-group">
             <button class="mini-btn" id="cqEditActiveBtn">Edit</button>
             <button class="mini-btn" id="cqDismissActiveBtn" aria-label="Clear custom question">×</button>
           </div>
         </div>
-        <p class="note-p cq-active-text">${esc}</p>
-        ${q.warnings.length > 0 ? `<p class="note-p cq-active-warn">${q.warnings[0]}</p>` : ''}
+        <p class="note-p cq-active-text">${esc(q.raw)}</p>
+        ${stepsHtml}
+        ${q.warnings.length > 0 ? `<p class="note-p cq-active-warn">${esc(q.warnings[0])}</p>` : ''}
       </div>
     `);
   }
@@ -723,11 +730,11 @@ function renderSidebar(): void {
     heroSub = `True ∠VP φ=${formatDeg(sm.axisTrueVP)} · H=${formatMm(state.solid.height)} mm`;
   } else if (lesson.mode === 'section' || lesson.mode === 'development') {
     const secM = buildSectionModel(state.section);
-    heroLabel = lesson.mode === 'development' ? 'Dev Method' : 'True Shape Cut';
+    heroLabel = lesson.mode === 'development' ? 'Dev Method' : `True Shape · ${secM.cutPolygonName}`;
     heroVal = lesson.mode === 'development'
       ? (secM.devMethod === 'parallel' ? 'Parallel' : 'Radial')
-      : `${formatMm(secM.trueShapeLength)}×${formatMm(secM.trueShapeWidth)}`;
-    heroSub = `Cut θ=${formatDeg(state.section.cutAngleDeg)} · h=${formatMm(state.section.cutHeight)} mm`;
+      : `${secM.trueShapeLength.toFixed(2)}×${secM.trueShapeWidth.toFixed(2)}`;
+    heroSub = `${secM.isCurved ? secM.cutPolygonName : `${secM.cutPolygon3D.length} sides`} · Cut θ=${formatDeg(state.section.cutAngleDeg)} · h=${formatMm(state.section.cutHeight)} mm`;
   } else {
     const im = buildIsoModel(state.iso);
     heroLabel = state.iso.useIsoScale ? 'Iso Projection' : 'Iso View (1:1)';
@@ -887,14 +894,24 @@ function renderSidebar(): void {
           ${(['prism', 'pyramid', 'cylinder', 'cone'] as SolidKind[]).map((k) => `<button class="seg-btn ${state.section.kind === k ? 'active' : ''}" data-seckind="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}
         </div>
         ${!isCurved ? sliderHtml('secSides', 'Base Sides', 3, 6, 1, state.section.sides, '') : ''}
+        ${!isCurved && state.section.kind === 'pyramid' ? `<div class="chip-group" style="margin-top:2px">
+          <button class="mini-btn ${(state.section.restingMode ?? 'base_on_hp') === 'base_on_hp' ? 'active' : ''}" data-secrest="base_on_hp">Base on HP</button>
+          <button class="mini-btn ${state.section.restingMode === 'resting_on_triangular_face' ? 'active' : ''}" data-secrest="resting_on_triangular_face">Slant Face</button>
+          <button class="mini-btn ${state.section.restingMode === 'resting_on_slant_edge' ? 'active' : ''}" data-secrest="resting_on_slant_edge">Slant Edge</button>
+        </div>` : ''}
+        ${!isCurved ? `<div class="chip-group">
+          <button class="mini-btn ${state.section.baseAngleDeg === 0 ? 'active' : ''}" id="secOrientPar">Sides ∥ VP (0°)</button>
+          <button class="mini-btn ${Math.abs(state.section.baseAngleDeg - Math.round(180 / state.section.sides)) < 1 ? 'active' : ''}" id="secOrientPerp">Sides ⊥ VP (${Math.round(180 / state.section.sides)}°)</button>
+        </div>` : ''}
+        ${sliderHtml('secBaseAng', 'Base Rotation in HP', 0, 90, 1, state.section.baseAngleDeg, '°')}
         ${sliderHtml('secSize', isCurved ? 'Diameter (Ø)' : 'Base Edge', 20, 44, 1, state.section.baseSize, ' mm')}
         ${sliderHtml('secHeight', 'Axis Height', 40, 76, 1, state.section.height, ' mm')}
-        ${sliderHtml('secCutH', 'Cut Plane Height (h)', 12, Math.max(20, state.section.height - 8), 1, state.section.cutHeight, ' mm')}
-        ${sliderHtml('secCutAng', 'Cutting Plane Angle (θ)', 0, 60, 1, state.section.cutAngleDeg, '°')}
+        ${sliderHtml('secCutH', 'Cut Plane Height (h)', 8, Math.max(20, state.section.height - 8), 1, state.section.cutHeight, ' mm')}
+        ${sliderHtml('secCutAng', 'Cutting Plane Angle (θ)', 0, 70, 1, state.section.cutAngleDeg, '°')}
         ${sliderHtml('secLift', 'Lift Removed Top (3D)', 0, 40, 1, state.cutLiftOffset, ' mm')}
         <div class="stat-grid">
-          <div class="stat-box"><div class="stat-k">Method</div><div class="stat-v">${secM.devMethod === 'parallel' ? 'Parallel-Line' : 'Radial-Line'}</div></div>
-          <div class="stat-box"><div class="stat-k">True Cut L×W</div><div class="stat-v">${formatMm(secM.trueShapeLength)}×${formatMm(secM.trueShapeWidth)}</div></div>
+          <div class="stat-box"><div class="stat-k">Section Shape</div><div class="stat-v">${secM.isCurved ? secM.cutPolygonName : `${secM.cutPolygonName} (${secM.cutPolygon3D.length})`}</div></div>
+          <div class="stat-box"><div class="stat-k">True Cut L×W</div><div class="stat-v">${secM.trueShapeLength.toFixed(1)}×${secM.trueShapeWidth.toFixed(1)}</div></div>
         </div>
       </div>
     `);
@@ -979,18 +996,24 @@ function bindSidebarEvents(): void {
     });
   });
 
-  // Line controls
-  bindSlider('lnTL', ' mm', (v) => { state.line.trueLength = v; });
+  // Line controls (dragging sliders switches cleanly out of locked solved-line override)
+  const clearSolvedLine = () => {
+    if (state.activeCustomQuestion?.solvedLine) {
+      state.activeCustomQuestion = { ...state.activeCustomQuestion, solvedLine: undefined };
+    }
+  };
+  bindSlider('lnTL', ' mm', (v) => { clearSolvedLine(); state.line.trueLength = v; });
   bindSlider('lnTheta', '°', (v) => {
+    clearSolvedLine();
     state.line.thetaDeg = v;
     if (state.line.phiDeg > 90 - v) {
       state.line.phiDeg = 90 - v;
       renderSidebar();
     }
   });
-  bindSlider('lnPhi', '°', (v) => { state.line.phiDeg = v; });
-  bindSlider('lnHA', ' mm', (v) => { state.line.hA = v; });
-  bindSlider('lnDA', ' mm', (v) => { state.line.dA = v; });
+  bindSlider('lnPhi', '°', (v) => { clearSolvedLine(); state.line.phiDeg = v; });
+  bindSlider('lnHA', ' mm', (v) => { clearSolvedLine(); state.line.hA = v; });
+  bindSlider('lnDA', ' mm', (v) => { clearSolvedLine(); state.line.dA = v; });
 
   // Solid controls
   sidebarBodyEl.querySelectorAll('[data-solidkind]').forEach((btn) => {
@@ -1033,7 +1056,26 @@ function bindSidebarEvents(): void {
       renderVisuals();
     });
   });
-  bindSlider('secSides', '', (v) => { state.section.sides = v; });
+  sidebarBodyEl.querySelectorAll('[data-secrest]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.section.restingMode = (btn as HTMLElement).dataset.secrest as SectionParams['restingMode'];
+      state.section.targetIsoscelesAltitude = undefined;
+      renderSidebar();
+      renderVisuals();
+    });
+  });
+  bindSlider('secSides', '', (v) => { state.section.sides = v; renderSidebar(); });
+  bindSlider('secBaseAng', '°', (v) => { state.section.baseAngleDeg = v; });
+  document.getElementById('secOrientPar')?.addEventListener('click', () => {
+    state.section.baseAngleDeg = 0;
+    renderSidebar();
+    renderVisuals();
+  });
+  document.getElementById('secOrientPerp')?.addEventListener('click', () => {
+    state.section.baseAngleDeg = Math.round(180 / Math.max(3, state.section.sides));
+    renderSidebar();
+    renderVisuals();
+  });
   bindSlider('secSize', ' mm', (v) => { state.section.baseSize = v; });
   bindSlider('secHeight', ' mm', (v) => { state.section.height = v; });
   bindSlider('secCutH', ' mm', (v) => { state.section.cutHeight = v; });
@@ -1152,6 +1194,9 @@ function updateCustomPreview(): void {
   const chipHtml = parsed.chips.length > 0
     ? `<div class="cq-chip-row">${parsed.chips.map((c) => `<span class="cq-chip"><b>${esc(c.label)}:</b> ${esc(c.value)}</span>`).join('')}</div>`
     : '';
+  const stepsHtml = parsed.derivationSteps.length > 0
+    ? `<ul class="cq-steps">${parsed.derivationSteps.map((st) => `<li>${esc(st)}</li>`).join('')}</ul>`
+    : '';
   const warnHtml = parsed.warnings.length > 0
     ? `<div class="cq-warns">${parsed.warnings.map((w) => `<span>• ${esc(w)}</span>`).join('')}</div>`
     : '';
@@ -1162,6 +1207,7 @@ function updateCustomPreview(): void {
       <span class="cq-conf">${parsed.raw ? `Confidence: ${parsed.confidence}` : 'Ready'}</span>
     </div>
     ${chipHtml}
+    ${stepsHtml}
     ${warnHtml}
   `;
 }

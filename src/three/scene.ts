@@ -79,13 +79,15 @@ export class GraphicsViewport {
       this.needsRender = true;
     });
 
-    // Studio three-point lighting
-    const ambient = new THREE.AmbientLight('#ffffff', 0.72);
-    const keyLight = new THREE.DirectionalLight('#fff8eb', 0.85);
-    keyLight.position.set(120, 180, 110);
-    const fillLight = new THREE.DirectionalLight('#dbeafe', 0.45);
-    fillLight.position.set(-100, 60, -80);
-    this.scene.add(ambient, keyLight, fillLight);
+    // Studio four-point lighting for crisp readability from every orbit angle
+    const ambient = new THREE.AmbientLight('#ffffff', 0.85);
+    const keyLight = new THREE.DirectionalLight('#fffaf0', 0.9);
+    keyLight.position.set(120, 180, 130);
+    const fillLight = new THREE.DirectionalLight('#e8f0eb', 0.6);
+    fillLight.position.set(-110, 80, 120);
+    const rimLight = new THREE.DirectionalLight('#f4f4ef', 0.45);
+    rimLight.position.set(-60, 120, -140);
+    this.scene.add(ambient, keyLight, fillLight, rimLight);
 
     // Hierarchy
     this.scene.add(this.planesGroup);
@@ -578,7 +580,7 @@ export class GraphicsViewport {
     this.clearGroup(this.vpDrawingGroup);
     this.clearGroup(this.hpDrawingGroup);
     this.clearGroup(this.ppDrawingGroup);
-    this.buildReferencePlanes(false, 62, false);
+    this.buildReferencePlanes(false, 62, model.isMultiQuadrant);
 
     // Thick 3D rod for line AB
     const pA = new THREE.Vector3(...egToThree(model.A));
@@ -636,120 +638,156 @@ export class GraphicsViewport {
     this.buildReferencePlanes(false, 62, false);
 
     const n = model.n;
-    // Lower retained solid sides + base + cut face cap
-    const sidePos: number[] = [];
-    const basePos: number[] = [];
+    const retainedPos: number[] = [];
+    const removedPos: number[] = [];
     const cutCapPos: number[] = [];
-    const upperPos: number[] = [];
 
-    for (let i = 0; i < n; i++) {
-      const next = (i + 1) % n;
-      const b0 = egToThree(model.baseVerts[i]);
-      const b1 = egToThree(model.baseVerts[next]);
-      const r0 = egToThree(model.retainedTopVerts[i]);
-      const r1 = egToThree(model.retainedTopVerts[next]);
-      const t0 = egToThree(model.topVerts[i]);
-      const t1 = egToThree(model.topVerts[next]);
-      sidePos.push(...b0, ...b1, ...r1, ...b0, ...r1, ...r0);
-      upperPos.push(...r0, ...r1, ...t1, ...r0, ...t1, ...t0);
-    }
+    // Triangulate exact Sutherland-Hodgman clipped 3D polygons (supports 7-sided heptagon, base cuts, etc.!)
+    const pushFan = (target: number[], poly: Vec3[], reverse = false) => {
+      if (poly.length < 3) return;
+      const p0 = egToThree(poly[0]);
+      for (let i = 1; i < poly.length - 1; i++) {
+        const p1 = egToThree(poly[i]);
+        const p2 = egToThree(poly[i + 1]);
+        if (reverse) target.push(...p0, ...p2, ...p1);
+        else target.push(...p0, ...p1, ...p2);
+      }
+    };
 
-    // Fan base and cut polygon around centroids
-    const bCenter = egToThree({ x: 0, y: model.params.distanceY, z: 0 });
-    let cx = 0, cy = 0, cz = 0;
-    for (const p of model.cutPoints) {
-      cx += p.x; cy += p.y; cz += p.z;
-    }
-    const cCenter = egToThree({ x: cx / n, y: cy / n, z: cz / n });
+    for (const face of model.retainedFaces3D) pushFan(retainedPos, face, true);
+    for (const face of model.removedFaces3D) pushFan(removedPos, face, true);
 
-    for (let i = 0; i < n; i++) {
-      const next = (i + 1) % n;
-      basePos.push(...bCenter, ...egToThree(model.baseVerts[next]), ...egToThree(model.baseVerts[i]));
-      cutCapPos.push(...cCenter, ...egToThree(model.cutPoints[i]), ...egToThree(model.cutPoints[next]));
+    // Exact cut cap polygon (fan around centroid, normal pointing UP along plane normal!)
+    const cutPoly = model.cutPolygon3D;
+    if (cutPoly.length >= 3) {
+      let cx = 0, cy = 0, cz = 0;
+      for (const p of cutPoly) { cx += p.x; cy += p.y; cz += p.z; }
+      const cCenter = egToThree({ x: cx / cutPoly.length, y: cy / cutPoly.length, z: cz / cutPoly.length });
+      for (let i = 0; i < cutPoly.length; i++) {
+        const next = (i + 1) % cutPoly.length;
+        cutCapPos.push(...cCenter, ...egToThree(cutPoly[i]), ...egToThree(cutPoly[next]));
+      }
     }
 
     const addMesh = (grp: THREE.Group, verts: number[], color: string, opacity: number, doubleSide = true) => {
+      if (verts.length === 0) return;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
       geo.computeVertexNormals();
       const mat = new THREE.MeshStandardMaterial({
         color,
-        roughness: 0.45,
+        roughness: 0.48,
+        metalness: 0.04,
         side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
         transparent: opacity < 0.99,
         opacity,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
       });
       const m = new THREE.Mesh(geo, mat);
       m.userData = { fadeable: true, baseOpacity: opacity, baseTransparent: opacity < 0.99 };
       grp.add(m);
     };
 
-    addMesh(this.modelGroup, sidePos, '#587162', 0.93);
-    addMesh(this.modelGroup, basePos, '#455b4e', 0.93);
-    // Highlighted cut section face in warm sand-bronze!
-    addMesh(this.modelGroup, cutCapPos, '#c49a62', 0.96);
+    addMesh(this.modelGroup, retainedPos, '#678574', 0.94);
+    // Highlighted exact N-sided cut section face in warm sand-amber!
+    addMesh(this.modelGroup, cutCapPos, '#d4a66a', 0.98);
 
     // Upper removed portion (muted dusty rose ghost, lifts up with slider!)
     const upperGroup = new THREE.Group();
-    addMesh(upperGroup, upperPos, '#b54a45', 0.24);
-    for (let i = 0; i < n; i++) {
-      const next = (i + 1) % n;
-      if (!model.isCurved || i % 4 === 0) {
-        this.addLine3(upperGroup, model.retainedTopVerts[i], model.topVerts[i], '#dc2626', 0.45);
+    addMesh(upperGroup, removedPos, '#c05a54', 0.22);
+    for (const face of model.removedFaces3D) {
+      if (model.isCurved) continue;
+      for (let i = 0; i < face.length; i++) {
+        this.addLine3(upperGroup, face[i], face[(i + 1) % face.length], '#b54a45', 0.48);
       }
-      this.addLine3(upperGroup, model.topVerts[i], model.topVerts[next], '#dc2626', 0.55);
+    }
+    if (model.isCurved) {
+      for (let i = 0; i < n; i++) {
+        const next = (i + 1) % n;
+        this.addLine3(upperGroup, model.topVerts[i], model.topVerts[next], '#b54a45', 0.55);
+      }
     }
     upperGroup.position.set(0, this.cutLiftOffset, 0);
     this.modelGroup.add(upperGroup);
     this.upperCutGroup = upperGroup;
 
-    // Edges on retained solid
-    for (let i = 0; i < n; i++) {
-      const next = (i + 1) % n;
-      this.addLine3(this.modelGroup, model.baseVerts[i], model.baseVerts[next], '#0f172a', 0.95);
-      this.addLine3(this.modelGroup, model.cutPoints[i], model.cutPoints[next], '#991b1b', 1);
-      if (!model.isCurved || i % 4 === 0) {
-        this.addLine3(this.modelGroup, model.baseVerts[i], model.retainedTopVerts[i], '#0f172a', 0.85);
+    // Crisp edges on exact retained solid faces
+    if (!model.isCurved) {
+      for (const face of model.retainedFaces3D) {
+        for (let i = 0; i < face.length; i++) {
+          this.addLine3(this.modelGroup, face[i], face[(i + 1) % face.length], '#181a1b', 0.92);
+        }
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const next = (i + 1) % n;
+        this.addLine3(this.modelGroup, model.baseVerts[i], model.baseVerts[next], '#181a1b', 0.92);
+        if (i % 6 === 0) {
+          this.addLine3(this.modelGroup, model.baseVerts[i], model.retainedTopVerts[i], '#181a1b', 0.8);
+        }
       }
     }
+    // Highlighted exact cut polygon border
+    for (let i = 0; i < cutPoly.length; i++) {
+      this.addLine3(this.modelGroup, cutPoly[i], cutPoly[(i + 1) % cutPoly.length], '#8f312c', 1);
+    }
 
-    // Translucent Section Plane slicing across the solid
-    const planeW = 74;
-    const planeD = 58;
+    // Translucent Section Plane EXACTLY coplanar with z(x) = cutHeight + x * tan(cutAngleDeg)
+    // In Three.js (x, z_eg, y_eg):
+    //   tangent along slope X' = (cos θ, sin θ, 0)
+    //   tangent along depth Y' = (0, 0, -1)
+    //   plane normal        Z' = (-sin θ, cos θ, 0)
+    const cutRad = (model.params.cutAngleDeg * Math.PI) / 180;
+    const planeW = Math.max(78, model.params.baseSize * 2.4);
+    const planeD = Math.max(60, model.params.baseSize * 1.9);
     const planeGeo = new THREE.PlaneGeometry(planeW, planeD);
     const planeMat = new THREE.MeshBasicMaterial({
-      color: '#dc2626',
+      color: '#b54a45',
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.13,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     const planeMesh = new THREE.Mesh(planeGeo, planeMat);
-    planeMesh.rotation.x = -Math.PI / 2;
-    planeMesh.rotation.y = (model.params.cutAngleDeg * Math.PI) / 180;
-    planeMesh.position.set(0, model.params.cutHeight, model.params.distanceY);
+    const basis = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(Math.cos(cutRad), Math.sin(cutRad), 0),
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(-Math.sin(cutRad), Math.cos(cutRad), 0),
+    );
+    planeMesh.quaternion.setFromRotationMatrix(basis);
+    // Anchor plane strictly at (planeAnchorX, planeAnchorZ, distanceY) — sits on XY resting edge when face/edge-resting!
+    planeMesh.position.set(model.planeAnchorX, model.planeAnchorZ, model.params.distanceY);
     this.modelGroup.add(planeMesh);
 
-    // 2D projections on VP and HP
+    const planeBorder = new THREE.LineSegments(
+      new THREE.EdgesGeometry(planeGeo),
+      new THREE.LineBasicMaterial({ color: '#b54a45', transparent: true, opacity: 0.48 }),
+    );
+    planeBorder.quaternion.copy(planeMesh.quaternion);
+    planeBorder.position.copy(planeMesh.position);
+    this.modelGroup.add(planeBorder);
+
+    // 2D projections on VP and HP (aligned with theme palette)
     for (let i = 0; i < n; i++) {
       const next = (i + 1) % n;
       this.addLine3(
         this.vpDrawingGroup,
         { x: model.baseFV[i].u, y: 0.3, z: model.baseFV[i].v },
         { x: model.baseFV[next].u, y: 0.3, z: model.baseFV[next].v },
-        '#1e3a8a',
+        '#2d5864',
       );
       this.addLine3(
         this.vpDrawingGroup,
         { x: model.retainedTopFV[i].u, y: 0.3, z: model.retainedTopFV[i].v },
         { x: model.retainedTopFV[next].u, y: 0.3, z: model.retainedTopFV[next].v },
-        '#dc2626',
+        '#b54a45',
       );
       this.addLine3(
         this.hpDrawingGroup,
         { x: model.baseTV[i].u, y: -model.baseTV[i].v, z: 0.3 },
         { x: model.baseTV[next].u, y: -model.baseTV[next].v, z: 0.3 },
-        '#0f766e',
+        '#455b4e',
       );
     }
 

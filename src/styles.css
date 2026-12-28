@@ -1356,6 +1356,17 @@ select {
   border-radius: 999px;
   padding: 3px 9px;
 }
+.cq-steps {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: var(--sage-dark);
+}
 .cq-warns {
   display: flex;
   flex-direction: column;

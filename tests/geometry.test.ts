@@ -194,7 +194,8 @@ test('Custom question parser accurately extracts parameters across all GMEST103 
   assert.equal(qSolid.solidParams?.baseSize, 25);
   assert.equal(qSolid.solidParams?.height, 60);
   assert.equal(qSolid.solidParams?.tiltDeg, 50); // 90 - 40
-  assert.equal(qSolid.solidParams?.turnDeg, 30);
+  // Exact locus conversion: sin(β) = sin(30°) / sin(50°) -> β ≈ 40.7° (NOT naive 30°!)
+  assert.ok(Math.abs((qSolid.solidParams?.turnDeg ?? 0) - 40.7) < 0.2, `Expected apparent β ≈ 40.7°, got ${qSolid.solidParams?.turnDeg}`);
 
   const qSec = parseCustomQuestion('A cone of base diameter 40 mm and height 62 mm is cut by a section plane inclined at 40° to HP bisecting the axis.');
   assert.equal(qSec.lessonId, 'm3-sections');
