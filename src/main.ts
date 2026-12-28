@@ -4,6 +4,7 @@
  * Five-stage lesson flow: Explore · Watch · Draw · Try · Check
  */
 
+import { BUDDY_CONTENT, getLiveBuddyTip } from './data/buddyCoach.ts';
 import curriculum from './data/lessons.json';
 import { buildIsoModel, type IsoParams, type IsoShapeKind } from './math/isometric.ts';
 import { buildLineModel, buildPointModel, type LineParams, type PointParams } from './math/pointsLines.ts';
@@ -274,6 +275,40 @@ appEl.innerHTML = `
     <span class="credits-sep" aria-hidden="true">·</span>
     <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
   </footer>
+
+  <div class="buddy-root" id="buddyRoot">
+    <div class="buddy-card" id="buddyCard" role="dialog" aria-label="Mew — Study Buddy" aria-hidden="true">
+      <div class="buddy-head">
+        <div class="buddy-id">
+          <img class="buddy-avatar-sm" src="./study-buddy.jpg" alt="Mew" width="38" height="38" />
+          <div>
+            <div class="buddy-name">Mew <span class="buddy-streak" id="buddyStreak">🔥 0</span></div>
+            <div class="buddy-role" id="buddyRole">GMEST103 Study Buddy</div>
+          </div>
+        </div>
+        <div class="buddy-head-actions">
+          <button type="button" class="circle-icon-btn sm" id="buddySpeakBtn" title="Read tip aloud" aria-label="Speak tip">
+            <svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          </button>
+          <button type="button" class="circle-icon-btn sm" id="buddyCloseBtn" aria-label="Close Mew">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="buddy-tabs">
+        <button type="button" class="buddy-tab active" data-btab="tips">Coach Tips</button>
+        <button type="button" class="buddy-tab" data-btab="quiz">Pop Quiz</button>
+      </div>
+
+      <div class="buddy-body" id="buddyBody"></div>
+    </div>
+
+    <button type="button" class="buddy-fab" id="buddyFab" title="Ask Mew" aria-label="Open Mew">
+      <img src="./study-buddy.jpg" alt="Mew avatar" width="54" height="54" />
+      <span class="buddy-dot" aria-hidden="true"></span>
+    </button>
+  </div>
 
   <div class="cq-backdrop" id="customQModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cqModalTitle">
     <div class="cq-modal">
@@ -1027,11 +1062,14 @@ function bindSidebarEvents(): void {
   bindSlider('isoHeight', ' mm', (v) => { state.iso.height = v; });
 }
 
+let onAppRendered: (() => void) | null = null;
+
 function renderAll(): void {
   renderTopChrome();
   applyToolbarState();
   renderSidebar();
   renderVisuals();
+  onAppRendered?.();
 }
 
 // Wire static global controls
@@ -1204,6 +1242,176 @@ document.querySelectorAll('[data-sample]').forEach((btn) => {
     updateCustomPreview();
   });
 });
+
+// Study Buddy Interactive Coach
+const buddyCard = document.getElementById('buddyCard')!;
+const buddyFab = document.getElementById('buddyFab')!;
+const buddyBody = document.getElementById('buddyBody')!;
+const buddyRole = document.getElementById('buddyRole')!;
+const buddyStreak = document.getElementById('buddyStreak')!;
+const buddyState = {
+  open: false,
+  tab: 'tips' as 'tips' | 'quiz',
+  tipIndex: -1, // -1 = live contextual tip
+  quizIndex: 0,
+  selectedOption: null as number | null,
+  streak: 0,
+  lastLesson: '',
+};
+
+function currentBuddyTipText(): string {
+  const lesson = BUDDY_CONTENT[state.lessonId];
+  if (buddyState.tipIndex >= 0 && lesson && lesson.tips.length > 0) {
+    return lesson.tips[buddyState.tipIndex % lesson.tips.length];
+  }
+  return getLiveBuddyTip({
+    lessonId: state.lessonId,
+    stage: state.stage,
+    solidTiltDeg: state.solid.tiltDeg,
+    solidTurnDeg: state.solid.turnDeg,
+    pointY: state.point.y,
+    pointZ: state.point.z,
+    isoUseScale: state.iso.useIsoScale,
+    isoShape: state.iso.shape,
+    hasCustomQ: Boolean(state.activeCustomQuestion),
+  });
+}
+
+function bounceBuddy(): void {
+  buddyFab.classList.remove('bounce');
+  void buddyFab.offsetWidth;
+  buddyFab.classList.add('bounce');
+}
+
+function renderBuddy(): void {
+  const content = BUDDY_CONTENT[state.lessonId] ?? BUDDY_CONTENT['m2-solids'];
+  if (buddyState.lastLesson !== state.lessonId) {
+    buddyState.lastLesson = state.lessonId;
+    buddyState.tipIndex = -1;
+    buddyState.quizIndex = 0;
+    buddyState.selectedOption = null;
+  }
+  buddyRole.textContent = `${content.name} · Study Coach`;
+  buddyStreak.textContent = `🔥 ${buddyState.streak}`;
+  document.querySelectorAll('.buddy-tab').forEach((btn) => {
+    btn.classList.toggle('active', (btn as HTMLElement).dataset.btab === buddyState.tab);
+  });
+
+  if (buddyState.tab === 'tips') {
+    const tipText = currentBuddyTipText();
+    const label = buddyState.tipIndex < 0 ? 'Live tip' : `Tip ${(buddyState.tipIndex % content.tips.length) + 1}/${content.tips.length}`;
+    buddyBody.innerHTML = `
+      <div class="buddy-bubble">
+        <div class="buddy-bubble-tag">${label}</div>
+        <p class="buddy-bubble-text">${tipText}</p>
+      </div>
+      <div class="buddy-actions">
+        <button type="button" class="mini-btn primary" id="buddyNextTipBtn">Next Tip →</button>
+        <button type="button" class="mini-btn" id="buddyLiveTipBtn">Live Hint</button>
+        <button type="button" class="mini-btn" id="buddyAskQBtn">Custom Q</button>
+        <button type="button" class="mini-btn" id="buddyWatchBtn">Watch 3D</button>
+        <button type="button" class="mini-btn danger ${state.showMistake ? 'active' : ''}" id="buddyMistakeBtn">Mistakes</button>
+      </div>
+    `;
+    document.getElementById('buddyNextTipBtn')?.addEventListener('click', () => {
+      buddyState.tipIndex = (buddyState.tipIndex + 1) % content.tips.length;
+      bounceBuddy();
+      renderBuddy();
+    });
+    document.getElementById('buddyLiveTipBtn')?.addEventListener('click', () => {
+      buddyState.tipIndex = -1;
+      renderBuddy();
+    });
+    document.getElementById('buddyAskQBtn')?.addEventListener('click', () => {
+      openCustomModal();
+    });
+    document.getElementById('buddyWatchBtn')?.addEventListener('click', () => {
+      selectStage('watch');
+      if (currentLesson().mode === 'isometric') viewport.setCameraPreset('iso');
+    });
+    document.getElementById('buddyMistakeBtn')?.addEventListener('click', () => {
+      state.showMistake = !state.showMistake;
+      applyToolbarState();
+      renderVisuals();
+      renderSidebar();
+      renderBuddy();
+    });
+    return;
+  }
+
+  // Pop Quiz tab
+  const item = content.quiz[buddyState.quizIndex % content.quiz.length];
+  const answered = buddyState.selectedOption !== null;
+  const isRight = answered && buddyState.selectedOption === item.correct;
+  buddyBody.innerHTML = `
+    <div class="buddy-bubble">
+      <div class="buddy-bubble-tag">Quick Check · ${buddyState.quizIndex % content.quiz.length + 1}/${content.quiz.length}</div>
+      <p class="buddy-bubble-text"><b>${item.q}</b></p>
+    </div>
+    <div class="buddy-quiz-opts">
+      ${item.options.map((opt, idx) => {
+        let cls = 'buddy-opt';
+        if (answered) {
+          if (idx === item.correct) cls += ' correct';
+          else if (idx === buddyState.selectedOption) cls += ' wrong';
+        }
+        return `<button type="button" class="${cls}" data-bopt="${idx}" ${answered ? 'disabled' : ''}>${opt}</button>`;
+      }).join('')}
+    </div>
+    ${answered ? `<div class="buddy-explain ${isRight ? 'ok' : 'no'}"><b>${isRight ? 'Nailed it!' : 'Good try!'}</b> ${item.explain}</div>` : ''}
+    ${answered ? `<div class="buddy-actions"><button type="button" class="mini-btn primary" id="buddyNextQuizBtn">Next Question →</button></div>` : ''}
+  `;
+
+  buddyBody.querySelectorAll('[data-bopt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number((btn as HTMLElement).dataset.bopt);
+      buddyState.selectedOption = idx;
+      if (idx === item.correct) {
+        buddyState.streak += 1;
+        bounceBuddy();
+      } else {
+        buddyState.streak = 0;
+      }
+      renderBuddy();
+    });
+  });
+  document.getElementById('buddyNextQuizBtn')?.addEventListener('click', () => {
+    buddyState.quizIndex = (buddyState.quizIndex + 1) % content.quiz.length;
+    buddyState.selectedOption = null;
+    renderBuddy();
+  });
+}
+
+function toggleBuddy(force?: boolean): void {
+  buddyState.open = force !== undefined ? force : !buddyState.open;
+  buddyCard.classList.toggle('open', buddyState.open);
+  buddyCard.setAttribute('aria-hidden', String(!buddyState.open));
+  if (buddyState.open) {
+    renderBuddy();
+    bounceBuddy();
+  }
+}
+
+buddyFab.addEventListener('click', () => toggleBuddy());
+document.getElementById('buddyCloseBtn')?.addEventListener('click', () => toggleBuddy(false));
+document.querySelectorAll('.buddy-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    buddyState.tab = (btn as HTMLElement).dataset.btab as 'tips' | 'quiz';
+    renderBuddy();
+  });
+});
+document.getElementById('buddySpeakBtn')?.addEventListener('click', () => {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(currentBuddyTipText().replace(/′/g, ' prime '));
+  utter.rate = 1.02;
+  window.speechSynthesis.speak(utter);
+});
+
+// Keep Buddy tip synced whenever user navigates lessons or stages
+onAppRendered = () => {
+  if (buddyState.open) renderBuddy();
+};
 
 // Keep responsive tablet/phone panel layout consistent across rotations & resizes
 let lastWidthBucket = window.innerWidth <= 720 ? 'phone' : window.innerWidth <= 1060 ? 'tablet' : 'desktop';
