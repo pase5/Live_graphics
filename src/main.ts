@@ -338,12 +338,12 @@ appEl.innerHTML = `
         <div class="cq-preview" id="cqPreview"></div>
         <details class="cq-ai-settings" id="cqAiSettings">
           <summary>
-            <span>Gemini AI Settings</span>
-            <span class="cq-ai-pill" id="cqAiStatusPill">API key required</span>
+            <span>Gemini AI Settings (optional)</span>
+            <span class="cq-ai-pill active" id="cqAiStatusPill">Server proxy</span>
           </summary>
           <div class="cq-ai-grid">
             <label class="cq-ai-field">
-              <span>Gemini API Key (stored locally in this browser)</span>
+              <span>Personal Gemini API Key (optional — leave blank to use server proxy)</span>
               <input type="password" id="cqApiKey" placeholder="AIza..." autocomplete="off" />
             </label>
             <label class="cq-ai-field">
@@ -1254,9 +1254,9 @@ const cqAiStatusPill = document.getElementById('cqAiStatusPill')!;
 
 function refreshGeminiBadge(): void {
   const cfg = getStoredGeminiConfig();
-  const enabled = cfg.apiKey.length > 0;
-  cqAiStatusPill.textContent = enabled ? 'API key active' : 'API key required';
-  cqAiStatusPill.classList.toggle('active', enabled);
+  const usingCustomKey = cfg.apiKey.length > 0;
+  cqAiStatusPill.textContent = usingCustomKey ? 'Custom key active' : 'Server proxy';
+  cqAiStatusPill.classList.add('active');
 }
 
 function showCustomError(message: string): void {
@@ -1273,28 +1273,20 @@ function showCustomError(message: string): void {
 function updateCustomPreview(): void {
   const text = cqInput.value.trim();
   const cfg = getStoredGeminiConfig();
-  const hasKey = cfg.apiKey.length > 0;
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const modeLabel = cfg.apiKey.length > 0 ? escHtml(cfg.model) : 'Secure /api/analyze proxy';
   cqApplyBtn.disabled = text.length === 0;
-
-  if (!hasKey) {
-    cqPreview.innerHTML = `
-      <div class="cq-preview-head">
-        <span class="cq-mode-badge low">API key required</span>
-        <span class="cq-conf">Gemini API only</span>
-      </div>
-      <div class="cq-warns"><span>• Add your Google Gemini API key below (or set VITE_GEMINI_API_KEY in .env) to analyze questions.</span></div>
-    `;
-    return;
-  }
 
   cqPreview.innerHTML = `
     <div class="cq-preview-head">
       <span class="cq-mode-badge high">${text ? 'Ready · Gemini AI' : 'Gemini AI'}</span>
-      <span class="cq-conf">${esc(cfg.model)}</span>
+      <span class="cq-conf">${modeLabel}</span>
     </div>
-    <p class="note-p">${text ? 'Click Visualize in 3D &amp; 2D to send this question to the Gemini API.' : 'Paste an Engineering Graphics question above to analyze it with Gemini.'}</p>
+    <p class="note-p">${text ? 'Click Visualize in 3D &amp; 2D to analyze this question with Gemini.' : 'Paste an Engineering Graphics question above to analyze it with Gemini.'}</p>
   `;
+}
+
+function escHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function openCustomModal(): void {
@@ -1363,7 +1355,7 @@ async function applyCustomQuestion(): Promise<void> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Gemini request failed.';
     showCustomError(msg);
-    if (!getStoredGeminiConfig().apiKey) {
+    if (/GEMINI_API_KEY|API key/i.test(msg) && !getStoredGeminiConfig().apiKey) {
       const settingsEl = document.getElementById('cqAiSettings') as HTMLDetailsElement | null;
       if (settingsEl) settingsEl.open = true;
     }

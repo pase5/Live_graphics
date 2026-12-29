@@ -42,6 +42,7 @@ const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models
 export interface GeminiConfig {
   apiKey?: string;
   model?: string;
+  proxyUrl?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
@@ -184,9 +185,6 @@ function asNum(v: unknown): number | null {
 }
 
 export function getStoredGeminiConfig(): { apiKey: string; model: string } {
-  // Direct member expressions required so Vite statically replaces VITE_* in production builds.
-  const envKey = (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_GEMINI_API_KEY : undefined)?.trim() ?? '';
-  const envModel = (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_GEMINI_MODEL : undefined)?.trim() ?? '';
   let storedKey = '';
   let storedModel = '';
   try {
@@ -196,8 +194,8 @@ export function getStoredGeminiConfig(): { apiKey: string; model: string } {
     // Ignore storage errors (SSR / restricted privacy mode)
   }
   return {
-    apiKey: storedKey || envKey,
-    model: storedModel || envModel || DEFAULT_GEMINI_MODEL,
+    apiKey: storedKey,
+    model: storedModel || DEFAULT_GEMINI_MODEL,
   };
 }
 
@@ -434,10 +432,12 @@ interface GeminiResponseBody {
 
 /**
  * Main entry point for Custom Question analysis (Gemini API only):
- *   1. Calls Google Gemini generateContent with the configured API key.
- *   2. Feeds extracted values through our exact deterministic mathematical solvers.
- *   3. Retries fallback Gemini models on 429 / 5xx / 404 / timeout / invalid JSON.
- *   4. Throws a descriptive Error if no key is set or every model fails.
+ *   1. If the user provided a personal API key (config.apiKey or localStorage),
+ *      calls Google Gemini generateContent directly.
+ *   2. Otherwise, calls the server proxy (`POST /api/analyze`), where GEMINI_API_KEY
+ *      is stored safely as a server Secret (never exposed to the browser).
+ *   3. Feeds extracted JSON through our exact deterministic mathematical solvers.
+ *   4. Throws a descriptive Error on failure (no local regex fallback).
  */
 export async function analyzeCustomQuestion(
   raw: string,
@@ -446,17 +446,65 @@ export async function analyzeCustomQuestion(
   const stored = getStoredGeminiConfig();
   const apiKey = (config.apiKey ?? stored.apiKey).trim();
   const primaryModel = (config.model ?? stored.model).trim().replace(/^models\//, '') || DEFAULT_GEMINI_MODEL;
+  const proxyUrl = config.proxyUrl ?? '/api/analyze';
   const timeoutMs = config.timeoutMs ?? 25_000;
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
-
-  if (!apiKey) {
-    throw new Error('Gemini API key is required. Set VITE_GEMINI_API_KEY in .env or add your key in Gemini AI Settings.');
-  }
 
   if (typeof fetchFn !== 'function') {
     throw new Error('Fetch API is unavailable in this environment.');
   }
 
+  // Preferred path: secure server-side proxy (GEMINI_API_KEY stays private on server)
+  if (!apiKey) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetchFn(proxyUrl, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          question: raw.trim(),
+          model: primaryModel,
+        }),
+      });
+
+      if (!res.ok) {
+        let message = `Proxy HTTP ${res.status}`;
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson?.error) message = errJson.error;
+        } catch {
+          try {
+            const text = (await res.text()).trim();
+            if (text) message = `Proxy HTTP ${res.status}: ${text.slice(0, 220)}`;
+          } catch {
+            // Ignore body read error
+          }
+        }
+        throw new Error(message);
+      }
+
+      const json = (await res.json()) as { content?: string; model?: string };
+      if (!json.content || typeof json.content !== 'string') {
+        throw new Error('Gemini proxy returned an empty response.');
+      }
+
+      const payload = extractJsonObject(json.content);
+      return buildResultFromAI(raw, payload, json.model || primaryModel);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error(`Gemini proxy timed out after ${Math.round(timeoutMs / 1000)}s.`);
+      }
+      throw err instanceof Error ? err : new Error('Gemini proxy request failed.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Optional BYOK path: call Google Gemini directly with user-supplied API key
   const candidates = [primaryModel, ...GEMINI_MODEL_FALLBACKS.filter((m) => m !== primaryModel)];
   let lastError: Error = new Error('Gemini request failed.');
 

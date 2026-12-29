@@ -3,18 +3,62 @@ import { test } from 'node:test';
 import { buildSectionModel } from '../src/math/sections.ts';
 import { analyzeCustomQuestion } from '../src/parser/geminiAnalyzer.ts';
 
-test('Gemini analyzer requires an API key (no local fallback)', async () => {
+test('Gemini analyzer uses /api/analyze proxy by default with no client API key', async () => {
+  const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(url), '/api/analyze');
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('x-goog-api-key'), null);
+    const body = JSON.parse(String(init?.body)) as { question: string };
+    assert.ok(body.question.includes('cone'));
+    return new Response(
+      JSON.stringify({
+        model: 'gemini-flash-latest',
+        content: '{"lessonId":"m3-dev","section":{"kind":"cone","sides":4,"baseSize":50,"height":70,"baseAngleDeg":0,"cutHeight":35,"cutAngleDeg":40,"cutPlaneMode":"AIP","restingMode":"base_on_hp","isDevelopment":true}}',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as unknown as typeof fetch;
+
+  const res = await analyzeCustomQuestion('Unroll a cone with D=50, H=70', {
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res.source, 'gemini');
+  assert.equal(res.modelUsed, 'gemini-flash-latest');
+  assert.equal(res.lessonId, 'm3-dev');
+  const m = buildSectionModel(res.sectionParams as Parameters<typeof buildSectionModel>[0]);
+  assert.ok(Math.abs((m.devSlantLength ?? 0) - 74.33) < 0.05);
+  assert.ok(Math.abs((m.devSectorAngleDeg ?? 0) - 121.1) < 0.15);
+});
+
+test('Gemini proxy rejects cleanly on server error or malformed JSON (no local fallback)', async () => {
+  const failFetch = (async () =>
+    new Response(JSON.stringify({ error: 'Server GEMINI_API_KEY is not configured.' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    })) as unknown as typeof fetch;
   await assert.rejects(
     () =>
-      analyzeCustomQuestion(
-        'One end point of a line AB is 12 mm above HP and is 15 mm in-front of VP.',
-        { apiKey: '' },
-      ),
-    /Gemini API key is required/,
+      analyzeCustomQuestion('A point P is 25 mm below HP and 30 mm behind VP.', {
+        fetchImpl: failFetch,
+      }),
+    /Server GEMINI_API_KEY is not configured/,
+  );
+
+  const badJsonFetch = (async () =>
+    new Response(JSON.stringify({ content: 'not json at all' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as unknown as typeof fetch;
+  await assert.rejects(
+    () =>
+      analyzeCustomQuestion('A point P is 25 mm below HP and 30 mm behind VP.', {
+        fetchImpl: badJsonFetch,
+      }),
+    /JSON object/,
   );
 });
 
-test('Gemini analyzer extracts structured JSON, skips thought parts, and feeds exact solvers', async () => {
+test('Gemini direct BYOK mode skips thought parts and validates ISO-8859-1 headers', async () => {
   const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     assert.equal(headers.get('x-goog-api-key'), 'AIza-mock-key');
@@ -26,10 +70,8 @@ test('Gemini analyzer extracts structured JSON, skips thought parts, and feeds e
           {
             content: {
               parts: [
-                { thought: true, text: 'Let me extract the cone dimensions.' },
-                {
-                  text: '```json\n{"lessonId":"m3-dev","section":{"kind":"cone","sides":4,"baseSize":50,"height":70,"baseAngleDeg":0,"cutHeight":35,"cutAngleDeg":40,"cutPlaneMode":"AIP","restingMode":"base_on_hp","isDevelopment":true}}\n```',
-                },
+                { thought: true, text: 'Let me extract the point coordinates.' },
+                { text: '{"lessonId":"m1-points","point":{"label":"P","y":-30,"z":-25}}' },
               ],
             },
           },
@@ -39,48 +81,17 @@ test('Gemini analyzer extracts structured JSON, skips thought parts, and feeds e
     );
   }) as unknown as typeof fetch;
 
-  const res = await analyzeCustomQuestion('Unroll a cone with D=50, H=70', {
+  const res = await analyzeCustomQuestion('Point P is 25 mm below HP and 30 mm behind VP.', {
     apiKey: 'AIza-mock-key',
     fetchImpl: mockFetch,
   });
   assert.equal(res.source, 'gemini');
   assert.equal(res.modelUsed, 'gemini-3.8-flash');
-  assert.equal(res.lessonId, 'm3-dev');
-  assert.equal(res.sectionParams?.baseSize, 50);
-  assert.equal(res.sectionParams?.height, 70);
-
-  const m = buildSectionModel(res.sectionParams as Parameters<typeof buildSectionModel>[0]);
-  assert.ok(Math.abs((m.devSlantLength ?? 0) - 74.33) < 0.05);
-  assert.ok(Math.abs((m.devSectorAngleDeg ?? 0) - 121.1) < 0.15);
+  assert.equal(res.pointParams?.y, -30);
+  assert.equal(res.pointParams?.z, -25);
 });
 
-test('Gemini analyzer rejects on HTTP failure or malformed JSON (no local fallback)', async () => {
-  const failFetch = (async () => new Response('quota exceeded', { status: 429 })) as unknown as typeof fetch;
-  await assert.rejects(
-    () =>
-      analyzeCustomQuestion('A cone of base diameter 50 mm and height 70 mm resting on HP.', {
-        apiKey: 'AIza-mock-key',
-        fetchImpl: failFetch,
-      }),
-    /Gemini HTTP 429/,
-  );
-
-  const badJsonFetch = (async () =>
-    new Response(
-      JSON.stringify({ candidates: [{ content: { parts: [{ text: 'not json at all' }] } }] }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    )) as unknown as typeof fetch;
-  await assert.rejects(
-    () =>
-      analyzeCustomQuestion('A point P is 25 mm below HP and 30 mm behind VP.', {
-        apiKey: 'AIza-mock-key',
-        fetchImpl: badJsonFetch,
-      }),
-    /JSON object/,
-  );
-});
-
-test('Gemini analyzer retries fallback Gemini model on HTTP 429', async () => {
+test('Gemini direct mode retries fallback Gemini model on HTTP 429', async () => {
   const attempted: string[] = [];
   const retryFetch = (async (url: string | URL | Request) => {
     attempted.push(String(url));
