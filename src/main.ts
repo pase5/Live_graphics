@@ -476,6 +476,20 @@ function renderTopChrome(): void {
     btn.classList.toggle('active', (btn as HTMLElement).dataset.stage === state.stage);
   });
   stageSummaryEl.textContent = `${curriculum.syllabus.code} · ${cur.module} · ${cur.summary}`;
+
+  // Dynamic SEO title & description per active lesson (supports ?lesson= deep links)
+  const shortTitle = cur.title.split('(')[0].trim();
+  document.title = `${shortTitle} — Live graphics (${curriculum.syllabus.code})`;
+  const descEl = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+  if (descEl) {
+    descEl.content = `${cur.module}: ${shortTitle}. ${cur.summary} Interactive 3D model, unfolding planes, and BIS IS:10714 2D SVG drawings.`;
+  }
+  const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (canonicalEl) {
+    canonicalEl.href = cur.id === 'm2-solids'
+      ? 'https://graph.pranavs.online/'
+      : `https://graph.pranavs.online/?lesson=${cur.id}`;
+  }
 }
 
 function renderVisuals(): void {
@@ -1493,7 +1507,20 @@ window.addEventListener('resize', () => {
   }
 });
 
-// Boot directly on Module 2 Solids (classic interactive centerpiece)
+// Support shareable & crawlable deep links (?lesson=m3-sections, etc.)
+const bootParams = new URLSearchParams(window.location.search);
+const requestedLesson = bootParams.get('lesson');
+if (requestedLesson && LESSONS.some((l) => l.id === requestedLesson)) {
+  state.lessonId = requestedLesson;
+  const initLesson = currentLesson();
+  if (initLesson.mode === 'point') Object.assign(state.point, initLesson.defaults);
+  else if (initLesson.mode === 'line') Object.assign(state.line, initLesson.defaults);
+  else if (initLesson.mode === 'solid') Object.assign(state.solid, initLesson.defaults);
+  else if (initLesson.mode === 'section' || initLesson.mode === 'development') Object.assign(state.section, initLesson.defaults);
+  else if (initLesson.mode === 'isometric') Object.assign(state.iso, initLesson.defaults);
+}
+
+// Boot directly on requested lesson (or Module 2 Solids default)
 const bootStart = performance.now();
 renderAll();
 

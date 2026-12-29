@@ -1,0 +1,22 @@
+{
+  "name": "Live graphics — 3D Engineering Graphics Solver",
+  "short_name": "Live graphics",
+  "description": "Interactive 3D Engineering Graphics solver and BIS 2D SVG drafting studio for KTU GMEST103 & EST 110.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ecece6",
+  "theme_color": "#587162",
+  "icons": [
+    {
+      "src": "./study-buddy.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "./logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
