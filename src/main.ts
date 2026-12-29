@@ -11,8 +11,6 @@ import { buildLineModel, buildLineModelFromSolved, buildPointModel, type LinePar
 import { formatDeg, formatMm } from './math/projection.ts';
 import {
   analyzeCustomQuestion,
-  getStoredGeminiConfig,
-  saveGeminiSettings,
   type AnalyzedQuestionResult,
 } from './parser/geminiAnalyzer.ts';
 import { SAMPLE_QUESTIONS, type ParsedQuestion } from './math/questionParser.ts';
@@ -336,26 +334,7 @@ appEl.innerHTML = `
           </div>
         </div>
         <div class="cq-preview" id="cqPreview"></div>
-        <details class="cq-ai-settings" id="cqAiSettings">
-          <summary>
-            <span>Gemini AI Settings (optional)</span>
-            <span class="cq-ai-pill active" id="cqAiStatusPill">Server proxy</span>
-          </summary>
-          <div class="cq-ai-grid">
-            <label class="cq-ai-field">
-              <span>Personal Gemini API Key (optional — leave blank to use server proxy)</span>
-              <input type="password" id="cqApiKey" placeholder="AIza..." autocomplete="off" />
-            </label>
-            <label class="cq-ai-field">
-              <span>Model ID</span>
-              <input type="text" id="cqModel" placeholder="gemini-flash-latest" autocomplete="off" />
-            </label>
-            <div class="cq-ai-actions">
-              <button type="button" class="mini-btn primary" id="cqSaveAiBtn">Save Key</button>
-              <button type="button" class="mini-btn" id="cqClearAiBtn">Remove Key</button>
-            </div>
-          </div>
-        </details>
+     
       </div>
       <div class="cq-foot">
         <button type="button" class="mini-btn" id="cqClearBtn">Clear</button>
@@ -1248,16 +1227,6 @@ const cqModal = document.getElementById('customQModal')!;
 const cqInput = document.getElementById('cqInput') as HTMLTextAreaElement;
 const cqPreview = document.getElementById('cqPreview')!;
 const cqApplyBtn = document.getElementById('cqApplyBtn') as HTMLButtonElement;
-const cqApiKeyInput = document.getElementById('cqApiKey') as HTMLInputElement;
-const cqModelInput = document.getElementById('cqModel') as HTMLInputElement;
-const cqAiStatusPill = document.getElementById('cqAiStatusPill')!;
-
-function refreshGeminiBadge(): void {
-  const cfg = getStoredGeminiConfig();
-  const usingCustomKey = cfg.apiKey.length > 0;
-  cqAiStatusPill.textContent = usingCustomKey ? 'Custom key active' : 'Server proxy';
-  cqAiStatusPill.classList.add('active');
-}
 
 function showCustomError(message: string): void {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1271,29 +1240,11 @@ function showCustomError(message: string): void {
 }
 
 function updateCustomPreview(): void {
-  const text = cqInput.value.trim();
-  const cfg = getStoredGeminiConfig();
-  const modeLabel = cfg.apiKey.length > 0 ? escHtml(cfg.model) : 'Secure /api/analyze proxy';
-  cqApplyBtn.disabled = text.length === 0;
-
-  cqPreview.innerHTML = `
-    <div class="cq-preview-head">
-      <span class="cq-mode-badge high">${text ? 'Ready · Gemini AI' : 'Gemini AI'}</span>
-      <span class="cq-conf">${modeLabel}</span>
-    </div>
-    <p class="note-p">${text ? 'Click Visualize in 3D &amp; 2D to analyze this question with Gemini.' : 'Paste an Engineering Graphics question above to analyze it with Gemini.'}</p>
-  `;
-}
-
-function escHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  cqApplyBtn.disabled = cqInput.value.trim().length === 0;
+  cqPreview.innerHTML = '';
 }
 
 function openCustomModal(): void {
-  const cfg = getStoredGeminiConfig();
-  cqApiKeyInput.value = cfg.apiKey;
-  cqModelInput.value = cfg.model;
-  refreshGeminiBadge();
   cqInput.value = state.customQuestionText || state.activeCustomQuestion?.raw || '';
   updateCustomPreview();
   cqModal.classList.add('open');
@@ -1306,24 +1257,13 @@ function closeCustomModal(): void {
   cqModal.setAttribute('aria-hidden', 'true');
 }
 
-document.getElementById('cqSaveAiBtn')?.addEventListener('click', () => {
-  saveGeminiSettings(cqApiKeyInput.value, cqModelInput.value);
-  refreshGeminiBadge();
-  updateCustomPreview();
-});
-document.getElementById('cqClearAiBtn')?.addEventListener('click', () => {
-  cqApiKeyInput.value = '';
-  saveGeminiSettings('', cqModelInput.value);
-  refreshGeminiBadge();
-  updateCustomPreview();
-});
-
 async function applyCustomQuestion(): Promise<void> {
   const text = cqInput.value.trim();
   if (!text) return;
 
   cqApplyBtn.disabled = true;
   cqApplyBtn.textContent = 'Analyzing with Gemini…';
+  cqPreview.innerHTML = '';
 
   try {
     const parsed = await analyzeCustomQuestion(text);
@@ -1355,10 +1295,6 @@ async function applyCustomQuestion(): Promise<void> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Gemini request failed.';
     showCustomError(msg);
-    if (/GEMINI_API_KEY|API key/i.test(msg) && !getStoredGeminiConfig().apiKey) {
-      const settingsEl = document.getElementById('cqAiSettings') as HTMLDetailsElement | null;
-      if (settingsEl) settingsEl.open = true;
-    }
   } finally {
     cqApplyBtn.disabled = cqInput.value.trim().length === 0;
     cqApplyBtn.textContent = 'Visualize in 3D & 2D →';

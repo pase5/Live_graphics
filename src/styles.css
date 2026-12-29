@@ -1323,6 +1323,8 @@ select {
   flex-direction: column;
   gap: 8px;
 }
+.cq-preview:empty { display: none; }
+
 .cq-preview-head {
   display: flex;
   align-items: center;
