@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildSectionModel } from '../src/math/sections.ts';
+import { analyzeCustomQuestion } from '../src/parser/geminiAnalyzer.ts';
+
+test('Gemini analyzer requires an API key (no local fallback)', async () => {
+  await assert.rejects(
+    () =>
+      analyzeCustomQuestion(
+        'One end point of a line AB is 12 mm above HP and is 15 mm in-front of VP.',
+        { apiKey: '' },
+      ),
+    /Gemini API key is required/,
+  );
+});
+
+test('Gemini analyzer extracts structured JSON, skips thought parts, and feeds exact solvers', async () => {
+  const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('x-goog-api-key'), 'AIza-mock-key');
+    assert.ok(String(url).includes('generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent'));
+    return new Response(
+      JSON.stringify({
+        modelVersion: 'gemini-3.8-flash',
+        candidates: [
+          {
+            content: {
+              parts: [
+                { thought: true, text: 'Let me extract the cone dimensions.' },
+                {
+                  text: '```json\n{"lessonId":"m3-dev","section":{"kind":"cone","sides":4,"baseSize":50,"height":70,"baseAngleDeg":0,"cutHeight":35,"cutAngleDeg":40,"cutPlaneMode":"AIP","restingMode":"base_on_hp","isDevelopment":true}}\n```',
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as unknown as typeof fetch;
+
+  const res = await analyzeCustomQuestion('Unroll a cone with D=50, H=70', {
+    apiKey: 'AIza-mock-key',
+    fetchImpl: mockFetch,
+  });
+  assert.equal(res.source, 'gemini');
+  assert.equal(res.modelUsed, 'gemini-3.8-flash');
+  assert.equal(res.lessonId, 'm3-dev');
+  assert.equal(res.sectionParams?.baseSize, 50);
+  assert.equal(res.sectionParams?.height, 70);
+
+  const m = buildSectionModel(res.sectionParams as Parameters<typeof buildSectionModel>[0]);
+  assert.ok(Math.abs((m.devSlantLength ?? 0) - 74.33) < 0.05);
+  assert.ok(Math.abs((m.devSectorAngleDeg ?? 0) - 121.1) < 0.15);
+});
+
+test('Gemini analyzer rejects on HTTP failure or malformed JSON (no local fallback)', async () => {
+  const failFetch = (async () => new Response('quota exceeded', { status: 429 })) as unknown as typeof fetch;
+  await assert.rejects(
+    () =>
+      analyzeCustomQuestion('A cone of base diameter 50 mm and height 70 mm resting on HP.', {
+        apiKey: 'AIza-mock-key',
+        fetchImpl: failFetch,
+      }),
+    /Gemini HTTP 429/,
+  );
+
+  const badJsonFetch = (async () =>
+    new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: 'not json at all' }] } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as unknown as typeof fetch;
+  await assert.rejects(
+    () =>
+      analyzeCustomQuestion('A point P is 25 mm below HP and 30 mm behind VP.', {
+        apiKey: 'AIza-mock-key',
+        fetchImpl: badJsonFetch,
+      }),
+    /JSON object/,
+  );
+});
+
+test('Gemini analyzer retries fallback Gemini model on HTTP 429', async () => {
+  const attempted: string[] = [];
+  const retryFetch = (async (url: string | URL | Request) => {
+    attempted.push(String(url));
+    if (attempted.length === 1) {
+      return new Response('rate-limited', { status: 429 });
+    }
+    return new Response(
+      JSON.stringify({
+        modelVersion: 'gemini-3.8-flash',
+        candidates: [
+          {
+            content: {
+              parts: [{ text: '{"lessonId":"m1-points","point":{"label":"P","y":-20,"z":15}}' }],
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as unknown as typeof fetch;
+
+  const res = await analyzeCustomQuestion('Point P is 15 mm above HP and 20 mm behind VP', {
+    apiKey: 'AIza-mock-key',
+    fetchImpl: retryFetch,
+  });
+  assert.equal(res.source, 'gemini');
+  assert.equal(attempted.length, 2);
+  assert.ok(attempted[0].includes('gemini-flash-latest'));
+  assert.ok(attempted[1].includes('gemini-3.8-flash'));
+  assert.equal(res.pointParams?.y, -20);
+  assert.equal(res.pointParams?.z, 15);
+});
