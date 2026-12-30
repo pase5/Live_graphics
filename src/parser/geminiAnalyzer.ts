@@ -31,11 +31,11 @@ import type {
 
 export const GEMINI_STORAGE_KEY = 'lg_gemini_api_key';
 export const GEMINI_MODEL_STORAGE_KEY = 'lg_gemini_model';
-export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
 const GEMINI_MODEL_FALLBACKS = [
-  'gemini-flash-latest',
-  'gemini-3.8-flash',
-  'gemini-2.5-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
 ];
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -447,7 +447,7 @@ export async function analyzeCustomQuestion(
   const apiKey = (config.apiKey ?? stored.apiKey).trim();
   const primaryModel = (config.model ?? stored.model).trim().replace(/^models\//, '') || DEFAULT_GEMINI_MODEL;
   const proxyUrl = config.proxyUrl ?? '/api/analyze';
-  const timeoutMs = config.timeoutMs ?? 25_000;
+  const timeoutMs = config.timeoutMs ?? 30_000;
   const fetchFn = config.fetchImpl ?? globalThis.fetch;
 
   if (typeof fetchFn !== 'function') {
@@ -459,16 +459,17 @@ export async function analyzeCustomQuestion(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const proxyBody: { question: string; model?: string } = { question: raw.trim() };
+      if (config.model?.trim()) {
+        proxyBody.model = config.model.trim().replace(/^models\//, '');
+      }
       const res = await fetchFn(proxyUrl, {
         method: 'POST',
         signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          question: raw.trim(),
-          model: primaryModel,
-        }),
+        body: JSON.stringify(proxyBody),
       });
 
       if (!res.ok) {

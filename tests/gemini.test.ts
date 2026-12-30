@@ -8,11 +8,12 @@ test('Gemini analyzer uses /api/analyze proxy by default with no client API key'
     assert.equal(String(url), '/api/analyze');
     const headers = new Headers(init?.headers);
     assert.equal(headers.get('x-goog-api-key'), null);
-    const body = JSON.parse(String(init?.body)) as { question: string };
+    const body = JSON.parse(String(init?.body)) as { question: string; model?: string };
     assert.ok(body.question.includes('cone'));
+    assert.equal(body.model, undefined);
     return new Response(
       JSON.stringify({
-        model: 'gemini-flash-latest',
+        model: 'gemini-3.1-flash-lite',
         content: '{"lessonId":"m3-dev","section":{"kind":"cone","sides":4,"baseSize":50,"height":70,"baseAngleDeg":0,"cutHeight":35,"cutAngleDeg":40,"cutPlaneMode":"AIP","restingMode":"base_on_hp","isDevelopment":true}}',
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -23,7 +24,7 @@ test('Gemini analyzer uses /api/analyze proxy by default with no client API key'
     fetchImpl: mockFetch,
   });
   assert.equal(res.source, 'gemini');
-  assert.equal(res.modelUsed, 'gemini-flash-latest');
+  assert.equal(res.modelUsed, 'gemini-3.1-flash-lite');
   assert.equal(res.lessonId, 'm3-dev');
   const m = buildSectionModel(res.sectionParams as Parameters<typeof buildSectionModel>[0]);
   assert.ok(Math.abs((m.devSlantLength ?? 0) - 74.33) < 0.05);
@@ -62,10 +63,10 @@ test('Gemini direct BYOK mode skips thought parts and validates ISO-8859-1 heade
   const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     assert.equal(headers.get('x-goog-api-key'), 'AIza-mock-key');
-    assert.ok(String(url).includes('generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent'));
+    assert.ok(String(url).includes('generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent'));
     return new Response(
       JSON.stringify({
-        modelVersion: 'gemini-3.8-flash',
+        modelVersion: 'gemini-3.1-flash-lite',
         candidates: [
           {
             content: {
@@ -86,7 +87,7 @@ test('Gemini direct BYOK mode skips thought parts and validates ISO-8859-1 heade
     fetchImpl: mockFetch,
   });
   assert.equal(res.source, 'gemini');
-  assert.equal(res.modelUsed, 'gemini-3.8-flash');
+  assert.equal(res.modelUsed, 'gemini-3.1-flash-lite');
   assert.equal(res.pointParams?.y, -30);
   assert.equal(res.pointParams?.z, -25);
 });
@@ -119,8 +120,8 @@ test('Gemini direct mode retries fallback Gemini model on HTTP 429', async () =>
   });
   assert.equal(res.source, 'gemini');
   assert.equal(attempted.length, 2);
-  assert.ok(attempted[0].includes('gemini-flash-latest'));
-  assert.ok(attempted[1].includes('gemini-3.8-flash'));
+  assert.ok(attempted[0].includes('gemini-3.1-flash-lite'));
+  assert.ok(attempted[1].includes('gemini-flash-lite-latest'));
   assert.equal(res.pointParams?.y, -20);
   assert.equal(res.pointParams?.z, 15);
 });
