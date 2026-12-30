@@ -791,11 +791,11 @@ export class GraphicsViewport {
             new THREE.Vector3(-Math.sin(cutRad), Math.cos(cutRad), 0),
           );
     planeMesh.quaternion.setFromRotationMatrix(basis);
-    // Anchor plane strictly at (planeAnchorX, planeAnchorZ, distanceY) — sits on XY resting edge when face/edge-resting!
+    // Anchor plane at exact unit-normal perpendicular offset from central axis
     planeMesh.position.set(
-      model.planeAnchorX,
+      model.planeAnchorX - (model.cutPlaneMode === 'AVP' ? model.avpOffsetY * Math.sin(cutRad) : 0),
       model.cutPlaneMode === 'AVP' ? model.params.height / 2 : model.planeAnchorZ,
-      model.params.distanceY + (model.cutPlaneMode === 'AVP' ? model.avpOffsetY : 0),
+      model.params.distanceY + (model.cutPlaneMode === 'AVP' ? model.avpOffsetY * Math.cos(cutRad) : 0),
     );
     this.modelGroup.add(planeMesh);
 

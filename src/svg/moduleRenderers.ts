@@ -178,20 +178,30 @@ export function renderLineSvg(model: LineModel, opts: CommonSvgOpts): string {
     body.push(svgPoint(model.midTv, 'm', DRAFT_COLORS.dim, 3, 5.5, 1.55, 4.5));
   }
 
-  // Traces (HT and VT)
-  if ((step === 0 || step >= 4) && model.hasHT && model.htTv && model.hFv) {
-    body.push(svgLine(model.aFv, model.hFv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
-    body.push(svgLine(model.aTv, model.htTv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
-    body.push(svgLine(model.hFv, model.htTv, DRAFT_COLORS.section, 0.75, '2.5 1.8', 0.85));
-    body.push(svgPoint(model.hFv, 'h', DRAFT_COLORS.section, -6, -4, 1.8, 4.8));
-    body.push(svgPoint(model.htTv, 'HT', DRAFT_COLORS.section, -10, 6, 2.6, 5.2));
+  // Traces (HT and VT) — combine neatly when closer than 8 mm so labels never stack!
+  const showHT = (step === 0 || step >= 4) && model.hasHT && model.htTv && model.hFv;
+  const showVT = (step === 0 || step >= 4) && model.hasVT && model.vtFv && model.vTv;
+  const tracesClose = Boolean(
+    showHT && showVT && Math.hypot(model.htTv!.u - model.vtFv!.u, model.htTv!.v - model.vtFv!.v) < 8,
+  );
+  if (showHT) {
+    body.push(svgLine(model.aFv, model.hFv!, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.aTv, model.htTv!, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.hFv!, model.htTv!, DRAFT_COLORS.section, 0.75, '2.5 1.8', 0.85));
+    body.push(svgPoint(model.hFv!, tracesClose ? '' : 'h', DRAFT_COLORS.section, -6, -4, 1.8, 4.8));
+    body.push(svgPoint(model.htTv!, tracesClose ? '' : 'HT', DRAFT_COLORS.section, -10, 6, 2.6, 5.2));
   }
-  if ((step === 0 || step >= 4) && model.hasVT && model.vtFv && model.vTv) {
-    body.push(svgLine(model.aTv, model.vTv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
-    body.push(svgLine(model.aFv, model.vtFv, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
-    body.push(svgLine(model.vTv, model.vtFv, DRAFT_COLORS.section, 0.75, '2.5 1.8', 0.85));
-    body.push(svgPoint(model.vTv, 'v', DRAFT_COLORS.section, -6, 6, 1.8, 4.8));
-    body.push(svgPoint(model.vtFv, 'VT', DRAFT_COLORS.section, -12, -5, 2.6, 5.2));
+  if (showVT) {
+    body.push(svgLine(model.aTv, model.vTv!, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.aFv, model.vtFv!, DRAFT_COLORS.projector, 0.6, '2 2', 0.7));
+    body.push(svgLine(model.vTv!, model.vtFv!, DRAFT_COLORS.section, 0.75, '2.5 1.8', 0.85));
+    body.push(svgPoint(model.vTv!, tracesClose ? '' : 'v', DRAFT_COLORS.section, -6, 6, 1.8, 4.8));
+    body.push(svgPoint(model.vtFv!, tracesClose ? '' : 'VT', DRAFT_COLORS.section, -12, -5, 2.6, 5.2));
+  }
+  if (tracesClose) {
+    const midU = (model.htTv!.u + model.vtFv!.u) / 2;
+    body.push(svgText(midU - 4, 9, "VT / v'", DRAFT_COLORS.section, 4.8, '700', 'end', true));
+    body.push(svgText(midU - 4, -9, 'HT / h', DRAFT_COLORS.section, 4.8, '700', 'end', true));
   }
 
   // Angles & True Length labels
@@ -206,9 +216,27 @@ export function renderLineSvg(model: LineModel, opts: CommonSvgOpts): string {
     if (model.effectivePhiDeg > 3) {
       body.push(svgAngleArc(model.aTv, 14, 0, -model.effectivePhiDeg, `φ=${formatDeg(model.effectivePhiDeg)}`, DRAFT_COLORS.dim));
     }
-    // Label FVL / TVL
-    const fvMid: Vec2 = { u: (model.aFv.u + model.bFv.u) / 2, v: (model.aFv.v + model.bFv.v) / 2 + 5 };
-    const tvMid: Vec2 = { u: (model.aTv.u + model.bTv.u) / 2, v: (model.aTv.v + model.bTv.v) / 2 - 5 };
+    // Offset FVL perpendicularly above a'b' and TVL perpendicularly below ab (-10 / +10 clearance)
+    const fvDx = model.bFv.u - model.aFv.u;
+    const fvDv = model.bFv.v - model.aFv.v;
+    const fvLen = Math.hypot(fvDx, fvDv) || 1;
+    const fvNx = -fvDv / fvLen;
+    const fvNv = fvDx / fvLen;
+    const fvSign = fvNv >= 0 ? 1 : -1;
+    const fvMid: Vec2 = {
+      u: (model.aFv.u + model.bFv.u) / 2 + fvNx * fvSign * 10,
+      v: (model.aFv.v + model.bFv.v) / 2 + fvNv * fvSign * 10,
+    };
+    const tvDx = model.bTv.u - model.aTv.u;
+    const tvDv = model.bTv.v - model.aTv.v;
+    const tvLen = Math.hypot(tvDx, tvDv) || 1;
+    const tvNx = -tvDv / tvLen;
+    const tvNv = tvDx / tvLen;
+    const tvSign = tvNv <= 0 ? 1 : -1;
+    const tvMid: Vec2 = {
+      u: (model.aTv.u + model.bTv.u) / 2 + tvNx * tvSign * 10,
+      v: (model.aTv.v + model.bTv.v) / 2 + tvNv * tvSign * 10,
+    };
     body.push(svgText(fvMid.u, fvMid.v, `FVL=${formatMm(model.fvl)} (α=${formatDeg(model.alphaDeg)})`, DRAFT_COLORS.vp, 4.4, '600', 'middle', true));
     body.push(svgText(tvMid.u, tvMid.v, `TVL=${formatMm(model.tvl)} (β=${formatDeg(model.betaDeg)})`, DRAFT_COLORS.hp, 4.4, '600', 'middle', true));
   }
@@ -494,15 +522,24 @@ export function renderSectionSvg(
 
   if (opts.showDimensions) {
     if (isAVP) {
-      // Dimension θ and offset d on HT in Top View (per KTU AVP rubric!)
+      // Dimension θ and exact perpendicular offset d on HT in Top View (per KTU AVP rubric!)
+      const cutRad = (model.params.cutAngleDeg * Math.PI) / 180;
       const axisTV: Vec2 = { u: model.planeAnchorX, v: -model.params.distanceY };
-      const htAnchor: Vec2 = { u: model.planeAnchorX, v: -(model.params.distanceY + model.avpOffsetY) };
-      body.push(svgLine(htAnchor, { u: htAnchor.u + 22, v: htAnchor.v }, DRAFT_COLORS.projector, 0.5, '2 2'));
+      const htAnchor: Vec2 = {
+        u: model.planeAnchorX - model.avpOffsetY * Math.sin(cutRad),
+        v: -(model.params.distanceY + model.avpOffsetY * Math.cos(cutRad)),
+      };
+      body.push(svgLine(htAnchor, { u: htAnchor.u + 24, v: htAnchor.v }, DRAFT_COLORS.projector, 0.5, '2 2'));
       if (model.params.cutAngleDeg > 3) {
-        body.push(svgAngleArc(htAnchor, 13, -model.params.cutAngleDeg, 0, `θ=${formatDeg(model.params.cutAngleDeg)}`, DRAFT_COLORS.section));
+        body.push(svgAngleArc(htAnchor, 13, -model.params.cutAngleDeg, 0, '', DRAFT_COLORS.section));
+        // Offset θ label perpendicular away from the red HT (AVP) line so trace never crosses glyph
+        const midAng = (-model.params.cutAngleDeg / 2) * (Math.PI / 180);
+        const lblU = htAnchor.u + 20 * Math.cos(midAng) + 14 * Math.sin(cutRad);
+        const lblV = htAnchor.v + 20 * Math.sin(midAng) + 14 * Math.cos(cutRad) * 0.25;
+        body.push(svgText(lblU, lblV, `θ=${formatDeg(model.params.cutAngleDeg)}`, DRAFT_COLORS.section, 5.1, '600', 'start', true));
       }
       if (Math.abs(model.avpOffsetY) > 0.3) {
-        body.push(svgLinearDimension(axisTV, htAnchor, 12, `d=${formatMm(model.avpOffsetY)}`));
+        body.push(svgLinearDimension(axisTV, htAnchor, 10, `d=${formatMm(model.avpOffsetY)}`));
       }
     } else {
       if (model.restingMode === 'base_on_hp') {

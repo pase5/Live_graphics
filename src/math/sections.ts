@@ -189,8 +189,8 @@ export function buildSectionModel(params: SectionParams): SectionModel {
   const cutPlaneMode: CutPlaneMode = params.cutPlaneMode ?? 'AIP';
   const isCurved = params.kind === 'cylinder' || params.kind === 'cone';
   const isPyramidLike = params.kind === 'pyramid' || params.kind === 'cone';
-  // Use 36 segments for crisp smooth curved sections; developments use exact 12 equal divisions!
-  const n = isCurved ? 36 : Math.max(3, Math.min(8, Math.round(params.sides)));
+  // Use 72 segments for ultra-accurate curved conics (±0.02 mm); developments still use exact 12 equal divisions!
+  const n = isCurved ? 72 : Math.max(3, Math.min(8, Math.round(params.sides)));
 
   const R = isCurved
     ? params.baseSize / 2
@@ -291,15 +291,19 @@ export function buildSectionModel(params: SectionParams): SectionModel {
 
   // ── Cutting Plane Equation ──
   // AIP (perp VP, inclined θ to HP): z = planeAnchorZ + (x - planeAnchorX) * tan(θ)
-  // AVP (perp HP, inclined θ to VP): (y - distanceY) = d + (x - planeAnchorX) * tan(θ)
+  // AVP (perp HP, inclined θ to VP): -(x - planeAnchorX)*sin(θ) + (y - distanceY)*cos(θ) = d
+  //   => TRUE perpendicular Euclidean distance from central axis is EXACTLY |d|!
   const clampedAngle = Math.max(0, Math.min(75, params.cutAngleDeg));
   const thR = degToRad(clampedAngle);
+  const cosT = Math.cos(thR);
+  const sinT = Math.sin(thR);
   const slope = Math.tan(thR);
   const rawAvpOffset = params.cutPlaneOffset ?? 0;
   const avpOffsetY = Math.min(R * 0.99, Math.max(-R * 0.99, rawAvpOffset));
+  const avpInterceptY = cosT > 1e-6 ? avpOffsetY / cosT : avpOffsetY;
   const signedDist = (p: Vec3) =>
     cutPlaneMode === 'AVP'
-      ? (p.y - params.distanceY) - (avpOffsetY + (p.x - planeAnchorX) * slope)
+      ? -(p.x - planeAnchorX) * sinT + (p.y - params.distanceY) * cosT - avpOffsetY
       : p.z - (planeAnchorZ + (p.x - planeAnchorX) * slope);
 
   // Build closed B-Rep face list
@@ -350,12 +354,10 @@ export function buildSectionModel(params: SectionParams): SectionModel {
   const uniqueCutPts = dedupePoints(rawIntersections, 1e-2);
 
   // Project intersection points into the plane's orthonormal (u, v) basis and sort CCW
-  const cosT = Math.cos(thR);
-  const sinT = Math.sin(thR);
   const toPlaneUV = (p: Vec3): Vec2 =>
     cutPlaneMode === 'AVP'
       ? {
-          u: (p.x - planeAnchorX) * cosT + (p.y - params.distanceY - avpOffsetY) * sinT,
+          u: (p.x - planeAnchorX) * cosT + (p.y - params.distanceY) * sinT,
           v: p.z,
         }
       : {
@@ -463,8 +465,8 @@ export function buildSectionModel(params: SectionParams): SectionModel {
   const vtMaxX = Math.max(...allXs) + 12;
   const vtStartFV: Vec2 = { u: vtMinX, v: planeAnchorZ + (vtMinX - planeAnchorX) * slope };
   const vtEndFV: Vec2 = { u: vtMaxX, v: planeAnchorZ + (vtMaxX - planeAnchorX) * slope };
-  const htStartTV: Vec2 = { u: vtMinX, v: -(params.distanceY + avpOffsetY + (vtMinX - planeAnchorX) * slope) };
-  const htEndTV: Vec2 = { u: vtMaxX, v: -(params.distanceY + avpOffsetY + (vtMaxX - planeAnchorX) * slope) };
+  const htStartTV: Vec2 = { u: vtMinX, v: -(params.distanceY + avpInterceptY + (vtMinX - planeAnchorX) * slope) };
+  const htEndTV: Vec2 = { u: vtMaxX, v: -(params.distanceY + avpInterceptY + (vtMaxX - planeAnchorX) * slope) };
 
   // Lateral Surface Development (exact 12 equal divisions for curved cylinders & cones!)
   const devOutlineBase: DevPoint2D[] = [];
@@ -474,8 +476,9 @@ export function buildSectionModel(params: SectionParams): SectionModel {
 
   if (!isPyramidLike) {
     const edgeLen = isCurved ? (2 * Math.PI * R) / devN : params.baseSize;
+    const stepRatio = isCurved ? n / devN : 1;
     for (let i = 0; i <= devN; i++) {
-      const idx = isCurved ? (i * 3) % n : i % n;
+      const idx = isCurved ? Math.round(i * stepRatio) % n : i % n;
       const x = i * edgeLen;
       const lbl = isCurved ? `${(i % 12) + 1}` : (LABELS[idx] ?? `P${idx + 1}`);
       devOutlineBase.push({ x, y: 0, label: lbl });
@@ -532,8 +535,9 @@ export function buildSectionModel(params: SectionParams): SectionModel {
   const totalSectorRad = dAngle * devN;
   const startAngle = -Math.PI / 2 - totalSectorRad / 2;
 
+  const stepRatio = isCurved ? n / devN : 1;
   for (let i = 0; i <= devN; i++) {
-    const idx = isCurved ? (i * 3) % n : i % n;
+    const idx = isCurved ? Math.round(i * stepRatio) % n : i % n;
     const ang = startAngle + i * dAngle;
     const lbl = isCurved ? `${(i % 12) + 1}` : (LABELS[idx] ?? `P${idx + 1}`);
     devOutlineBase.push({ x: L * Math.cos(ang), y: L * Math.sin(ang), label: lbl });

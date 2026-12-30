@@ -299,18 +299,29 @@ export function renderSolidSvg(model: SolidModel, opts: SolidSvgOptions): string
       body.push(svgText((minX + maxX) / 2, tvLowV - 21, `Base: ${sizeLabel} · True axis ∠HP θ = ${formatDeg(model.axisAngleHP)}`, DRAFT_COLORS.dim, 4.9, '600', 'middle', true));
     }
 
-    // Angle arc showing axis inclination with HP in Front View (if tilted)
+    // Angle arc showing APPARENT axis inclination α in Front View (reserving θ for true HP angle!)
     if (p.tiltDeg > 3) {
       const a1 = model.frontView.axis.p1;
       const a2 = model.frontView.axis.p2;
       const dx = a2.u - a1.u;
       const dy = a2.v - a1.v;
       const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-      if (Math.abs(ang) > 4 && Math.abs(ang) < 88) {
-        const refEnd: Vec2 = { u: a1.u + (dx >= 0 ? 18 : -18), v: a1.v };
+      const acuteDeg = (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
+      if (acuteDeg > 4 && acuteDeg < 88) {
+        const dir = dx >= 0 ? 1 : -1;
+        const refEnd: Vec2 = { u: a1.u + dir * 20, v: a1.v };
         body.push(svgLine(a1, refEnd, DRAFT_COLORS.dim, 0.65, '2.5 1.8'));
         const startA = dx >= 0 ? 0 : 180;
-        body.push(svgAngleArc(a1, 14, startA, ang, `θ=${formatDeg(Math.abs(ang))}`, DRAFT_COLORS.dim));
+        // Draw arc cleanly, then place α label outside the solid boundary (no hidden-line collision!)
+        body.push(svgAngleArc(a1, 14, startA, ang, '', DRAFT_COLORS.dim));
+        const labelX = dir >= 0 ? maxX + 10 : minX - 10;
+        const labelY = Math.max(a1.v + 5, (a1.v + a2.v) * 0.42);
+        const anchor = dir >= 0 ? 'start' : 'end';
+        const midRad = (((startA + ang) / 2) * Math.PI) / 180;
+        const arcMid: Vec2 = { u: a1.u + 14 * Math.cos(midRad), v: a1.v + 14 * Math.sin(midRad) };
+        body.push(svgLine(arcMid, { u: labelX - dir * 1.5, v: labelY }, DRAFT_COLORS.dim, 0.45, '1.5 1.5', 0.7));
+        body.push(svgText(labelX, labelY, `α=${formatDeg(acuteDeg)}`, DRAFT_COLORS.dim, 5.1, '600', anchor, true));
+        includePoint(b, labelX + dir * 22, labelY);
       }
     }
     includePoint(b, minX - 18, tvLowV - 22);

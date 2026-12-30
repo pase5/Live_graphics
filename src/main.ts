@@ -1304,7 +1304,12 @@ async function applyCustomQuestion(): Promise<void> {
 
     if (parsed.pointParams) Object.assign(state.point, parsed.pointParams);
     if (parsed.lineParams) Object.assign(state.line, parsed.lineParams);
-    if (parsed.solidParams) Object.assign(state.solid, parsed.solidParams);
+    if (parsed.solidParams) {
+      // Explicitly reset rectangular mode so switching from a rectangular prism never leaks stale width
+      state.solid.rectangular = Boolean(parsed.solidParams.rectangular);
+      state.solid.baseWidth = parsed.solidParams.baseWidth;
+      Object.assign(state.solid, parsed.solidParams);
+    }
     if (parsed.sectionParams) {
       state.section.restingMode = parsed.sectionParams.restingMode ?? 'base_on_hp';
       state.section.cutPlaneMode = parsed.sectionParams.cutPlaneMode ?? 'AIP';
@@ -1655,11 +1660,34 @@ document.querySelectorAll('.buddy-tab').forEach((btn) => {
     renderBuddy();
   });
 });
+function pickSharpMaleVoice(): SpeechSynthesisVoice | null {
+  const voices = window.speechSynthesis.getVoices();
+  if (voices.length === 0) return null;
+  const preferred = [
+    /Google US English/i,
+    /Microsoft (Andrew|Brian|Guy|Christopher|Mark|David|Ryan)/i,
+    /Daniel|Alex|Aaron|Fred|Arthur/i,
+    /en[-_](US|GB).*male/i,
+    /en[-_](US|GB)/i,
+    /^en/i,
+  ];
+  for (const rx of preferred) {
+    const match = voices.find((v) => rx.test(`${v.name} ${v.lang}`));
+    if (match) return match;
+  }
+  return voices[0] ?? null;
+}
+
 document.getElementById('buddySpeakBtn')?.addEventListener('click', () => {
   if (!('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(currentBuddySpeechText());
-  utter.rate = 1.02;
+  const voice = pickSharpMaleVoice();
+  if (voice) utter.voice = voice;
+  // Brisk, confident workshop-mentor cadence
+  utter.rate = 1.09;
+  utter.pitch = 0.93;
+  utter.volume = 1;
   window.speechSynthesis.speak(utter);
 });
 

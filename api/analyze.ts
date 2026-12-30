@@ -45,7 +45,42 @@ const REQUEST_TIMEOUT_MS = 8_000;
 const SYSTEM_PROMPT = `You are a strict JSON extractor for KTU Engineering Graphics (GMEST103 / EST 110 / N.D. Bhatt / K.C. John) problems.
 Extract ONLY the numeric values and geometric enums present in the question. Return ONLY a single valid JSON object (no prose, no markdown fences).
 
-### CRITICAL MODULE 3 CONVERSION RULES:
+### CRITICAL MODULE ROUTING RULE:
+- Populate ONLY the ONE object matching lessonId and set the other four module objects to null:
+  * "m1-points"   -> fill point (set line, solid, section, iso to null)
+  * "m1-lines"    -> fill line  (set point, solid, section, iso to null). Put ALL line end coordinates (y1, z1, y2, z2), midpoint (ym, zm), lengths (true_length, fv_length, tv_length), angles (theta_hp_deg, phi_vp_deg, alpha_fv_deg, beta_tv_deg), traces (vt_z, ht_y), and trends (z_trend, y_trend) inside line — NEVER put end A inside point!
+  * "m2-solids"   -> fill solid (set point, line, section, iso to null)
+  * "m3-sections" or "m3-dev" -> fill section (set point, line, solid, iso to null). Put ALL Module 3 fields inside section.
+  * "m4-iso"      -> fill iso   (set point, line, solid, section to null)
+
+### CRITICAL MODULE 1 LINE RULES (line):
+- End A ("above HP" => z1 > 0, "below HP" => z1 < 0, "in front of VP" => y1 > 0, "behind VP" => y1 < 0).
+- End B ("above HP" => z2 > 0, "in front of VP" => y2 > 0, etc.).
+- "inclined at X° to HP" => theta_hp_deg = X; "inclined at Y° to VP" => phi_vp_deg = Y.
+- "elevation" / "front view" length => fv_length; "plan" / "top view" length => tv_length.
+- "further above HP" / "away from HP" / "ascending" => z_trend = "ascending"; "closer to HP" / "descending" => z_trend = "descending".
+- "further in front of VP" / "away from VP" / "receding" => y_trend = "receding"; "closer to VP" / "approaching" => y_trend = "approaching".
+- Use null for any unknown numeric field (NEVER guess or default to 0).
+
+### CRITICAL MODULE 2 SOLID RULES (solid):
+- Set rectangular = false unless prompt explicitly mentions "rectangular" or two distinct base dimensions (e.g. "40 mm x 20 mm"). Set baseWidth = null when rectangular = false.
+- restingOn:
+  * "base_edge"   : rests on one of its base edges / sides on HP (default for prisms/pyramids when edge is on HP)
+  * "base_corner" : rests on one of its base corners / points on HP
+  * "slant_edge"  : rests on one of its slant edges / generators on HP
+  * "slant_face"  : rests on one of its triangular / slant faces on HP
+- thetaHP: axis inclination to HP in degrees (e.g. 45).
+- vpAngleTarget:
+  * "resting_edge"  : when the prompt says "the resting edge / side / base edge is inclined at X° to VP"
+  * "axis_apparent" : when the prompt says "the top view of the axis / plan of axis makes X° to VP / appears inclined at X° to VP"
+  * "axis_true"     : when the prompt says "the axis is inclined at X° to VP" (true angle φ)
+- vpAngleDeg: the numeric VP inclination angle X° (null if unspecified).
+- closerToVP:
+  * "apex_or_top"  : when prompt says "apex closer to VP / nearer to VP / top base closer to VP / away from viewer"
+  * "resting_base" : when prompt says "base closer to VP / nearer to VP"
+  * "unspecified"  : otherwise.
+
+### CRITICAL MODULE 3 CONVERSION RULES (section):
 1. BASE ROTATION IN HP (section.baseAngleDeg, 0-360°):
    At 0°, the polygon has a bottom/top horizontal edge parallel to XY (VP) and a rising AIP cutting plane goes left-to-right (theta > 0). Compute the exact rotation angle needed:
    - Triangle (3 sides):
@@ -95,14 +130,17 @@ const RESPONSE_SCHEMA = {
     },
     point: {
       type: 'OBJECT',
+      nullable: true,
       properties: {
         label: { type: 'STRING' },
         y: { type: 'NUMBER', nullable: true },
         z: { type: 'NUMBER', nullable: true },
       },
+      required: ['label', 'y', 'z'],
     },
     line: {
       type: 'OBJECT',
+      nullable: true,
       properties: {
         labels: { type: 'ARRAY', items: { type: 'STRING' } },
         y1: { type: 'NUMBER', nullable: true },
@@ -124,9 +162,16 @@ const RESPONSE_SCHEMA = {
         z_trend: { type: 'STRING', enum: ['ascending', 'descending', 'any'] },
         y_trend: { type: 'STRING', enum: ['receding', 'approaching', 'any'] },
       },
+      required: [
+        'labels', 'y1', 'z1', 'y2', 'z2', 'ym', 'zm',
+        'true_length', 'fv_length', 'tv_length', 'projector_dist',
+        'theta_hp_deg', 'phi_vp_deg', 'alpha_fv_deg', 'beta_tv_deg',
+        'vt_z', 'ht_y', 'z_trend', 'y_trend',
+      ],
     },
     solid: {
       type: 'OBJECT',
+      nullable: true,
       properties: {
         kind: { type: 'STRING', enum: ['prism', 'pyramid', 'cylinder', 'cone'] },
         sides: { type: 'INTEGER' },
@@ -137,11 +182,21 @@ const RESPONSE_SCHEMA = {
         baseAngleDeg: { type: 'NUMBER', nullable: true },
         axisAngleHP: { type: 'NUMBER', nullable: true },
         angleVP: { type: 'NUMBER', nullable: true },
+        restingOn: { type: 'STRING', enum: ['base_edge', 'base_corner', 'slant_edge', 'slant_face'] },
+        vpAngleTarget: { type: 'STRING', enum: ['axis_true', 'axis_apparent', 'resting_edge'] },
+        vpAngleDeg: { type: 'NUMBER', nullable: true },
+        closerToVP: { type: 'STRING', enum: ['apex_or_top', 'resting_base', 'unspecified'] },
         restingHint: { type: 'STRING', nullable: true },
       },
+      required: [
+        'kind', 'sides', 'rectangular', 'baseSize', 'baseWidth',
+        'height', 'baseAngleDeg', 'axisAngleHP', 'angleVP',
+        'restingOn', 'vpAngleTarget', 'vpAngleDeg', 'closerToVP',
+      ],
     },
     section: {
       type: 'OBJECT',
+      nullable: true,
       properties: {
         kind: { type: 'STRING', enum: ['prism', 'pyramid', 'cylinder', 'cone'] },
         sides: { type: 'INTEGER' },
@@ -168,6 +223,7 @@ const RESPONSE_SCHEMA = {
     },
     iso: {
       type: 'OBJECT',
+      nullable: true,
       properties: {
         shape: {
           type: 'STRING',
@@ -182,10 +238,11 @@ const RESPONSE_SCHEMA = {
         size: { type: 'NUMBER', nullable: true },
         height: { type: 'NUMBER', nullable: true },
       },
+      required: ['shape', 'useIsoScale', 'size', 'height'],
     },
     notes: { type: 'ARRAY', items: { type: 'STRING' } },
   },
-  required: ['lessonId'],
+  required: ['lessonId', 'point', 'line', 'solid', 'section', 'iso'],
 };
 
 function sendJson(res: ServerRes, status: number, payload: unknown): void {

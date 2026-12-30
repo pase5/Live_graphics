@@ -86,6 +86,10 @@ interface RawExtractedPayload {
     baseAngleDeg?: number | null;
     axisAngleHP?: number | null;
     angleVP?: number | null;
+    restingOn?: 'base_edge' | 'base_corner' | 'slant_edge' | 'slant_face';
+    vpAngleTarget?: 'axis_true' | 'axis_apparent' | 'resting_edge';
+    vpAngleDeg?: number | null;
+    closerToVP?: 'apex_or_top' | 'resting_base' | 'unspecified';
     restingHint?: string | null;
   };
   section?: {
@@ -403,29 +407,92 @@ function buildResultFromAI(
     const sides = isCurved ? 4 : clamp(Math.round(asNum(s.sides) ?? 5), 3, 8);
     const baseSize = clamp(asNum(s.baseSize) ?? (isCurved ? 34 : 28), 16, 80);
     const height = clamp(asNum(s.height) ?? 56, 24, 100);
-    const orient = resolveSolidOrientation(
-      kind, sides, baseSize, height, `${normalized} ${s.restingHint ?? ''}`,
-      asNum(s.axisAngleHP), asNum(s.angleVP),
-    );
+    const isRect = Boolean(s.rectangular) && asNum(s.baseWidth) !== null;
+    const baseWidth = isRect ? clamp(asNum(s.baseWidth)!, 12, 80) : undefined;
+
+    // Determine resting condition, base rotation, tilt, and VP turn angle deterministically
+    const hasNewM2Schema = Boolean(s.restingOn || s.vpAngleTarget || s.closerToVP);
+    let baseAngleDeg: number;
+    let tiltDeg: number;
+    let turnDeg: number;
+    let m2Steps: string[];
+
+    if (hasNewM2Schema) {
+      const restingOn = s.restingOn ?? 'base_edge';
+      const orient = resolveSolidOrientation(
+        kind, sides, baseSize, height, `${normalized} ${s.restingHint ?? ''}`,
+        asNum(s.axisAngleHP), null,
+      );
+      m2Steps = [...orient.derivationSteps];
+
+      // In solids.ts frame (0° = edge ∥ XY): place two base edges ⊥ XY on the tilt hinge for edge-resting,
+      // or a single corner on the tilt hinge for corner-resting.
+      if (!isCurved && restingOn === 'base_edge' && sides % 2 === 0) {
+        baseAngleDeg = sides === 4 ? 0 : 180 / sides;
+      } else if (!isCurved && restingOn === 'base_corner' && sides % 2 === 0) {
+        baseAngleDeg = sides === 4 ? 45 : 0;
+      } else {
+        baseAngleDeg = asNum(s.baseAngleDeg) ?? orient.baseRotationDeg;
+      }
+
+      const explicitTheta = asNum(s.axisAngleHP);
+      tiltDeg = explicitTheta !== null
+        ? clamp(90 - explicitTheta, 0, 90)
+        : orient.tiltFromVerticalDeg;
+      const tiltRad = (tiltDeg * Math.PI) / 180;
+
+      const vpDegRaw = asNum(s.vpAngleDeg) ?? asNum(s.angleVP) ?? 0;
+      let betaDeg = 0;
+      if (s.vpAngleTarget === 'resting_edge') {
+        // Resting edge lies flat on HP => true angle in Top View, perpendicular to axis
+        betaDeg = vpDegRaw > 0 ? 90 - vpDegRaw : 0;
+        m2Steps.push(`Resting base edge ${vpDegRaw}° to VP → TV axis turn β = 90° − ${vpDegRaw}° = ${betaDeg.toFixed(1)}°`);
+      } else if (s.vpAngleTarget === 'axis_apparent') {
+        betaDeg = vpDegRaw;
+        m2Steps.push(`Apparent TV axis inclination β = ${betaDeg.toFixed(1)}° directly`);
+      } else if (vpDegRaw > 0) {
+        // True axis inclination φ to VP => locus formula β = asin(sin φ / cos θ) = asin(sin φ / sin tilt)
+        const sinBeta = Math.min(1, Math.sin((vpDegRaw * Math.PI) / 180) / Math.max(1e-6, Math.sin(tiltRad)));
+        betaDeg = Math.round(((Math.asin(sinBeta) * 180) / Math.PI) * 10) / 10;
+        m2Steps.push(`True axis φ = ${vpDegRaw}° to VP → locus β = arcsin(sin ${vpDegRaw}° / sin ${tiltDeg.toFixed(1)}°) = ${betaDeg.toFixed(1)}°`);
+      }
+
+      // First-Angle: "apex / top base closer to VP" => point upward toward XY (+180°)
+      turnDeg = s.closerToVP === 'apex_or_top' ? (betaDeg + 180) % 360 : betaDeg;
+      if (s.closerToVP === 'apex_or_top') {
+        m2Steps.push('Apex / top base oriented closer to VP (toward XY in Top View, +180°)');
+      }
+    } else {
+      const orient = resolveSolidOrientation(
+        kind, sides, baseSize, height, `${normalized} ${s.restingHint ?? ''}`,
+        asNum(s.axisAngleHP), asNum(s.angleVP),
+      );
+      baseAngleDeg = asNum(s.baseAngleDeg) ?? orient.baseRotationDeg;
+      tiltDeg = orient.tiltFromVerticalDeg;
+      turnDeg = orient.turnDeg;
+      m2Steps = orient.derivationSteps;
+    }
+
     const orientFlag = extractBaseOrientation(sides, normalized).flag;
     chips.push(
       { label: 'Solid', value: kind[0].toUpperCase() + kind.slice(1) },
-      { label: isCurved ? 'Ø' : 'Base', value: `${baseSize} mm` },
+      { label: isCurved ? 'Ø' : 'Base', value: isRect ? `${baseSize}×${baseWidth} mm` : `${baseSize} mm` },
       { label: 'Height', value: `${height} mm` },
-      { label: 'Tilt', value: `${orient.tiltFromVerticalDeg}°` },
+      { label: 'Tilt', value: `${tiltDeg.toFixed(1)}°` },
+      { label: 'Turn β', value: `${turnDeg.toFixed(1)}°` },
     );
     return {
       raw, normalized, routedModule: routeModule(normalized), baseOrientation: orientFlag,
       lessonId: 'm2-solids',
       modeLabel: 'Module 2 · Solid (AI)',
       solidParams: {
-        kind, sides, rectangular: Boolean(s.rectangular),
-        baseSize, baseWidth: asNum(s.baseWidth) ?? undefined, height,
-        baseAngleDeg: asNum(s.baseAngleDeg) ?? orient.baseRotationDeg,
-        tiltDeg: orient.tiltFromVerticalDeg, turnDeg: orient.turnDeg,
+        kind, sides, rectangular: isRect,
+        baseSize, baseWidth, height,
+        baseAngleDeg,
+        tiltDeg, turnDeg,
         elevationZ: 0, distanceY: 28,
       },
-      chips, derivationSteps: orient.derivationSteps, warnings, confidence: 'high',
+      chips, derivationSteps: m2Steps, warnings, confidence: 'high',
       source: 'gemini', modelUsed,
     };
   }
