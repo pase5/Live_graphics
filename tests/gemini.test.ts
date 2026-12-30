@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildSectionModel } from '../src/math/sections.ts';
 import { analyzeCustomQuestion } from '../src/parser/geminiAnalyzer.ts';
+import { renderSectionSvg } from '../src/svg/moduleRenderers.ts';
 
 test('Gemini analyzer uses /api/analyze proxy by default with no client API key', async () => {
   const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -124,4 +125,84 @@ test('Gemini direct mode retries fallback Gemini model on HTTP 429', async () =>
   assert.ok(attempted[1].includes('gemini-flash-lite-latest'));
   assert.equal(res.pointParams?.y, -20);
   assert.equal(res.pointParams?.z, 15);
+});
+
+test('Module 3 AVP offset, conic classifier, pentagon 270° rotation & 2D SVG X₁Y₁ projectors', async () => {
+  // Cone + AVP with d = 0 -> Isosceles Triangle
+  const coneTri = buildSectionModel({
+    kind: 'cone',
+    sides: 4,
+    baseSize: 50,
+    height: 70,
+    baseAngleDeg: 0,
+    cutHeight: 35,
+    cutPlaneOffset: 0,
+    cutAngleDeg: 0,
+    distanceY: 28,
+    cutPlaneMode: 'AVP',
+  });
+  assert.equal(coneTri.cutPolygonName, 'Isosceles Triangle');
+
+  // Cone + AVP with d = 12 (0 < |d| < R=25) -> Hyperbola
+  const coneHyp = buildSectionModel({
+    kind: 'cone',
+    sides: 4,
+    baseSize: 50,
+    height: 70,
+    baseAngleDeg: 0,
+    cutHeight: 35,
+    cutPlaneOffset: 12,
+    cutAngleDeg: 45,
+    distanceY: 28,
+    cutPlaneMode: 'AVP',
+  });
+  assert.equal(coneHyp.cutPolygonName, 'Hyperbola');
+  assert.equal(coneHyp.avpOffsetY, 12);
+
+  // AVP SVG conventions: TV, Sectional FV, HT (AVP), X1Y1, d=12.0
+  const avpSvg = renderSectionSvg(coneHyp, {
+    showGrid: true,
+    showDimensions: true,
+    showMistake: false,
+    isDevelopment: false,
+  });
+  assert.ok(avpSvg.includes('Section of Solid — TV, Sectional FV &amp; True Shape'));
+  assert.ok(avpSvg.includes('HT (AVP)'));
+  assert.ok(avpSvg.includes('X₁'));
+  assert.ok(avpSvg.includes('Y₁'));
+  assert.ok(avpSvg.includes('d=12'));
+
+  // Pentagon at baseAngleDeg = 270° places a vertical edge on the LEFT (x ≈ -apothem)
+  const pent = buildSectionModel({
+    kind: 'pyramid',
+    sides: 5,
+    baseSize: 30,
+    height: 60,
+    baseAngleDeg: 270,
+    cutHeight: 25,
+    cutAngleDeg: 45,
+    distanceY: 28,
+    cutPlaneMode: 'AIP',
+  });
+  const apothem = 30 / (2 * Math.tan(Math.PI / 5));
+  const leftEdgeVerts = pent.baseVerts.filter((v) => Math.abs(v.x + apothem) < 0.05);
+  assert.equal(leftEdgeVerts.length, 2);
+
+  // Gemini analyzer extracts & commits baseAngleDeg=270 + AVP offset from prompt fallback
+  const mockFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        model: 'gemini-3.1-flash-lite',
+        content: '{"lessonId":"m3-sections","section":{"kind":"pyramid","sides":5,"baseSize":30,"height":60,"baseAngleDeg":270,"cutAngleDeg":45,"cutPlaneMode":"AVP","restingMode":"base_on_hp","isDevelopment":false}}',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as unknown as typeof fetch;
+
+  const parsed = await analyzeCustomQuestion(
+    'A pentagonal pyramid cut by an AVP inclined at 45° to VP and passing 12 mm in front of the axis.',
+    { fetchImpl: mockFetch },
+  );
+  assert.equal(parsed.sectionParams?.baseAngleDeg, 270);
+  assert.equal(parsed.sectionParams?.cutPlaneMode, 'AVP');
+  assert.equal(parsed.sectionParams?.cutPlaneOffset, 12);
 });

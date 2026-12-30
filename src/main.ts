@@ -754,7 +754,7 @@ function renderSidebar(): void {
     heroVal = lesson.mode === 'development'
       ? (secM.devMethod === 'parallel' ? 'Parallel' : 'Radial')
       : `${secM.trueShapeLength.toFixed(2)}×${secM.trueShapeWidth.toFixed(2)}`;
-    heroSub = `${secM.isCurved ? secM.cutPolygonName : `${secM.cutPolygon3D.length} sides`} · Cut θ=${formatDeg(state.section.cutAngleDeg)} · h=${formatMm(state.section.cutHeight)} mm`;
+    heroSub = `${secM.isCurved ? secM.cutPolygonName : `${secM.cutPolygon3D.length} sides`} · Cut θ=${formatDeg(state.section.cutAngleDeg)} · ${(state.section.cutPlaneMode ?? 'AIP') === 'AVP' ? `d=${formatMm(secM.avpOffsetY)} mm` : `h=${formatMm(state.section.cutHeight)} mm`}`;
   } else {
     const im = buildIsoModel(state.iso);
     heroLabel = state.iso.useIsoScale ? 'Iso Projection' : 'Iso View (1:1)';
@@ -906,7 +906,12 @@ function renderSidebar(): void {
     `);
   } else if (lesson.mode === 'section' || lesson.mode === 'development') {
     const isCurved = state.section.kind === 'cylinder' || state.section.kind === 'cone';
+    const isAVP = (state.section.cutPlaneMode ?? 'AIP') === 'AVP';
     const secM = buildSectionModel(state.section);
+    const perpPresetDeg = state.section.sides === 6 ? 30 : state.section.sides === 4 ? 45 : 270;
+    const perpPresetLabel = state.section.sides === 4 ? 'Edges 45° to VP (45°)' : state.section.sides === 6 ? 'Sides ⊥ VP (30°)' : 'Edge ⊥ VP (270°)';
+    const maxOffset = Math.max(5, Math.floor(secM.baseRadius - 1));
+    const avpOffsetVal = Math.max(-maxOffset, Math.min(maxOffset, Math.round(state.section.cutPlaneOffset ?? 0)));
     parts.push(`
       <div class="section-card">
         <div class="card-heading">Cut Solid Settings</div>
@@ -921,17 +926,19 @@ function renderSidebar(): void {
           <button class="mini-btn ${state.section.restingMode === 'freely_suspended_corner' ? 'active' : ''}" data-secrest="freely_suspended_corner">Suspended</button>
         </div>` : ''}
         <div class="chip-group" style="margin-top:2px">
-          <button class="mini-btn ${(state.section.cutPlaneMode ?? 'AIP') === 'AIP' ? 'active' : ''}" data-cutmode="AIP">AIP (⊥ VP)</button>
-          <button class="mini-btn ${state.section.cutPlaneMode === 'AVP' ? 'active' : ''}" data-cutmode="AVP">AVP (⊥ HP)</button>
+          <button class="mini-btn ${!isAVP ? 'active' : ''}" data-cutmode="AIP">AIP (⊥ VP)</button>
+          <button class="mini-btn ${isAVP ? 'active' : ''}" data-cutmode="AVP">AVP (⊥ HP)</button>
         </div>
         ${!isCurved ? `<div class="chip-group">
-          <button class="mini-btn ${state.section.baseAngleDeg === 0 ? 'active' : ''}" id="secOrientPar">Sides ∥ VP (0°)</button>
-          <button class="mini-btn ${Math.abs(state.section.baseAngleDeg - Math.round(180 / state.section.sides)) < 1 ? 'active' : ''}" id="secOrientPerp">Sides ⊥ VP (${Math.round(180 / state.section.sides)}°)</button>
+          <button class="mini-btn ${Math.abs(state.section.baseAngleDeg % 360) < 1 ? 'active' : ''}" id="secOrientPar">Sides ∥ VP (0°)</button>
+          <button class="mini-btn ${Math.abs(((state.section.baseAngleDeg % 360) + 360) % 360 - perpPresetDeg) < 1 ? 'active' : ''}" id="secOrientPerp">${perpPresetLabel}</button>
         </div>` : ''}
-        ${sliderHtml('secBaseAng', 'Base Rotation in HP', 0, 90, 1, state.section.baseAngleDeg, '°')}
+        ${sliderHtml('secBaseAng', 'Base Rotation in HP', 0, 360, 1, ((state.section.baseAngleDeg % 360) + 360) % 360, '°')}
         ${sliderHtml('secSize', isCurved ? 'Diameter (Ø)' : 'Base Edge', 18, 80, 1, state.section.baseSize, ' mm')}
         ${sliderHtml('secHeight', 'Axis Height', 28, 100, 1, state.section.height, ' mm')}
-        ${sliderHtml('secCutH', 'Cut Plane Height (h)', 8, Math.max(20, state.section.height - 8), 1, state.section.cutHeight, ' mm')}
+        ${isAVP
+          ? sliderHtml('secCutOff', 'Offset from Axis (d)', -maxOffset, maxOffset, 1, avpOffsetVal, ' mm')
+          : sliderHtml('secCutH', 'Cut Plane Height (h)', 8, Math.max(20, state.section.height - 8), 1, state.section.cutHeight, ' mm')}
         ${sliderHtml('secCutAng', 'Cutting Plane Angle (θ)', 0, 70, 1, state.section.cutAngleDeg, '°')}
         ${sliderHtml('secLift', 'Lift Removed Top (3D)', 0, 40, 1, state.cutLiftOffset, ' mm')}
         <div class="stat-grid">
@@ -1114,13 +1121,14 @@ function bindSidebarEvents(): void {
     renderVisuals();
   });
   document.getElementById('secOrientPerp')?.addEventListener('click', () => {
-    state.section.baseAngleDeg = Math.round(180 / Math.max(3, state.section.sides));
+    state.section.baseAngleDeg = state.section.sides === 6 ? 30 : state.section.sides === 4 ? 45 : 270;
     renderSidebar();
     renderVisuals();
   });
   bindSlider('secSize', ' mm', (v) => { state.section.baseSize = v; });
   bindSlider('secHeight', ' mm', (v) => { state.section.height = v; });
   bindSlider('secCutH', ' mm', (v) => { state.section.cutHeight = v; });
+  bindSlider('secCutOff', ' mm', (v) => { state.section.cutPlaneOffset = v; });
   bindSlider('secCutAng', '°', (v) => { state.section.cutAngleDeg = v; });
   bindSlider('secLift', ' mm', (v) => {
     state.cutLiftOffset = v;
@@ -1278,7 +1286,13 @@ async function applyCustomQuestion(): Promise<void> {
     if (parsed.pointParams) Object.assign(state.point, parsed.pointParams);
     if (parsed.lineParams) Object.assign(state.line, parsed.lineParams);
     if (parsed.solidParams) Object.assign(state.solid, parsed.solidParams);
-    if (parsed.sectionParams) Object.assign(state.section, parsed.sectionParams);
+    if (parsed.sectionParams) {
+      state.section.restingMode = parsed.sectionParams.restingMode ?? 'base_on_hp';
+      state.section.cutPlaneMode = parsed.sectionParams.cutPlaneMode ?? 'AIP';
+      state.section.cutPlaneOffset = parsed.sectionParams.cutPlaneOffset ?? 0;
+      state.section.targetIsoscelesAltitude = parsed.sectionParams.targetIsoscelesAltitude;
+      Object.assign(state.section, parsed.sectionParams);
+    }
     if (parsed.isoParams) Object.assign(state.iso, parsed.isoParams);
 
     if (parsed.lessonId === 'm4-iso') {

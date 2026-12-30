@@ -767,7 +767,7 @@ export class GraphicsViewport {
     planeMesh.position.set(
       model.planeAnchorX,
       model.cutPlaneMode === 'AVP' ? model.params.height / 2 : model.planeAnchorZ,
-      model.params.distanceY,
+      model.params.distanceY + (model.cutPlaneMode === 'AVP' ? model.avpOffsetY : 0),
     );
     this.modelGroup.add(planeMesh);
 

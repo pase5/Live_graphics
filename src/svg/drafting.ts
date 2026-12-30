@@ -195,10 +195,13 @@ export function wrapSvg(
   subtitle = '',
   padding = 22,
 ): string {
-  const x = bounds.minX - padding;
-  const y = bounds.minY - padding - (subtitle ? 8 : 0);
-  const w = Math.max(120, bounds.maxX - bounds.minX + padding * 2);
-  const h = Math.max(95, bounds.maxY - bounds.minY + padding * 2 + (subtitle ? 10 : 0));
+  const titleWidth = title ? title.length * 3.85 + 22 : 0;
+  const subWidth = subtitle ? subtitle.length * 3.1 + 22 : 0;
+  const minWForText = Math.max(120, titleWidth, subWidth);
+  const w = Math.max(minWForText, bounds.maxX - bounds.minX + padding * 2);
+  const x = bounds.minX - padding - Math.max(0, (w - (bounds.maxX - bounds.minX + padding * 2)) / 2);
+  const y = bounds.minY - padding - (subtitle ? 12 : 4);
+  const h = Math.max(95, bounds.maxY - bounds.minY + padding * 2 + (subtitle ? 16 : 6));
 
   const grid = showGrid
     ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="url(#grid-major)"/>`

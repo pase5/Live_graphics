@@ -95,6 +95,7 @@ interface RawExtractedPayload {
     height?: number | null;
     baseAngleDeg?: number | null;
     cutHeight?: number | null;
+    cutPlaneOffset?: number | null;
     cutAngleDeg?: number | null;
     cutPlaneMode?: 'AIP' | 'AVP';
     restingMode?: SectionRestingMode;
@@ -311,10 +312,24 @@ function buildResultFromAI(
         : 'base_on_hp';
     const cutPlaneMode: 'AIP' | 'AVP' = s.cutPlaneMode === 'AVP' ? 'AVP' : 'AIP';
     const orientInfo = extractBaseOrientation(sides, normalized);
-    const baseAngleDeg = asNum(s.baseAngleDeg) ?? orientInfo.angleDeg;
+    const rawBaseAngle = asNum(s.baseAngleDeg);
+    const baseAngleDeg = rawBaseAngle !== null ? ((rawBaseAngle % 360) + 360) % 360 : orientInfo.angleDeg;
     const targetAlt = asNum(s.targetIsoscelesAltitude);
     let cutHeight = clamp(asNum(s.cutHeight) ?? Math.round(height / 2), 0, Math.max(20, height - 4));
     let cutAngleDeg = clamp(asNum(s.cutAngleDeg) ?? 35, 0, 75);
+    const baseRadius = isCurved ? baseSize / 2 : baseSize / (2 * Math.sin(Math.PI / sides));
+    let cutPlaneOffset = 0;
+    if (cutPlaneMode === 'AVP') {
+      const aiOffset = asNum(s.cutPlaneOffset);
+      if (aiOffset !== null) {
+        cutPlaneOffset = clamp(aiOffset, -baseRadius * 0.99, baseRadius * 0.99);
+      } else {
+        const frontM = normalized.match(/(\d+(?:\.\d+)?)\s*mm\s+in[\s-]+front\s+of\s+(?:the\s+)?axis/i);
+        const behindM = normalized.match(/(\d+(?:\.\d+)?)\s*mm\s+behind\s+(?:the\s+)?axis/i);
+        if (frontM) cutPlaneOffset = clamp(Number(frontM[1]), -baseRadius * 0.99, baseRadius * 0.99);
+        else if (behindM) cutPlaneOffset = clamp(-Number(behindM[1]), -baseRadius * 0.99, baseRadius * 0.99);
+      }
+    }
     let targetIsoscelesAltitude: number | undefined;
 
     if (restingMode === 'resting_on_triangular_face' && targetAlt !== null && targetAlt > 0) {
@@ -328,7 +343,8 @@ function buildResultFromAI(
       cutAngleDeg = imp.bestAngleDeg;
       derivationSteps.push(imp.derivation);
     } else {
-      derivationSteps.push(`AI extracted ${kind} (${isCurved ? `Ø${baseSize}` : `${sides}-gon a=${baseSize}`}, H=${height} mm), ${cutPlaneMode} θ=${cutAngleDeg}°, h=${cutHeight} mm.`);
+      const cutDesc = cutPlaneMode === 'AVP' ? `d=${cutPlaneOffset.toFixed(1)} mm` : `h=${cutHeight} mm`;
+      derivationSteps.push(`AI extracted ${kind} (${isCurved ? `Ø${baseSize}` : `${sides}-gon a=${baseSize}`}, H=${height} mm), rot=${baseAngleDeg}°, ${cutPlaneMode} θ=${cutAngleDeg}°, ${cutDesc}.`);
     }
 
     if (s.hasGeodesicString) {
@@ -337,15 +353,16 @@ function buildResultFromAI(
 
     const isDev = lid === 'm3-dev' || Boolean(s.isDevelopment);
     const secParams: SectionParams = {
-      kind, sides, baseSize, height, baseAngleDeg, cutHeight, cutAngleDeg, distanceY: 28,
+      kind, sides, baseSize, height, baseAngleDeg, cutHeight, cutPlaneOffset, cutAngleDeg, distanceY: 28,
       restingMode, cutPlaneMode, targetIsoscelesAltitude,
     };
     chips.push(
       { label: 'Solid', value: kind[0].toUpperCase() + kind.slice(1) },
       { label: isCurved ? 'Ø' : 'Base', value: `${baseSize} mm` },
       { label: 'Height', value: `${height} mm` },
+      { label: 'Rot', value: `${baseAngleDeg}°` },
       { label: 'Cut θ', value: `${cutAngleDeg}°` },
-      { label: 'Plane', value: cutPlaneMode },
+      { label: 'Plane', value: cutPlaneMode === 'AVP' ? `AVP d=${cutPlaneOffset}` : 'AIP' },
     );
     return {
       raw, normalized, routedModule: isDev ? 'M3_DEVELOPMENT' : 'M3_SECTIONS',

@@ -45,54 +45,148 @@ const REQUEST_TIMEOUT_MS = 8_000;
 const SYSTEM_PROMPT = `You are a strict JSON extractor for KTU Engineering Graphics (GMEST103 / EST 110 / N.D. Bhatt / K.C. John) problems.
 Extract ONLY the numeric values and geometric enums present in the question. Return ONLY a single valid JSON object (no prose, no markdown fences).
 
-Schema (include only the matching module object):
-{
-  "lessonId": "m1-points" | "m1-lines" | "m2-solids" | "m3-sections" | "m3-dev" | "m4-iso",
-  "point": { "label": "P", "y": number|null, "z": number|null },
-  "line": {
-    "labels": ["A","B"],
-    "y1": number|null, "z1": number|null, "y2": number|null, "z2": number|null,
-    "ym": number|null, "zm": number|null,
-    "true_length": number|null, "fv_length": number|null, "tv_length": number|null,
-    "projector_dist": number|null,
-    "theta_hp_deg": number|null, "phi_vp_deg": number|null,
-    "alpha_fv_deg": number|null, "beta_tv_deg": number|null,
-    "vt_z": number|null, "ht_y": number|null,
-    "z_trend": "ascending"|"descending"|"any",
-    "y_trend": "receding"|"approaching"|"any"
-  },
-  "solid": {
-    "kind": "prism"|"pyramid"|"cylinder"|"cone",
-    "sides": number, "rectangular": boolean,
-    "baseSize": number|null, "baseWidth": number|null, "height": number|null,
-    "baseAngleDeg": number|null, "axisAngleHP": number|null, "angleVP": number|null,
-    "restingHint": string|null
-  },
-  "section": {
-    "kind": "prism"|"pyramid"|"cylinder"|"cone",
-    "sides": number, "baseSize": number|null, "height": number|null,
-    "baseAngleDeg": number|null, "cutHeight": number|null, "cutAngleDeg": number|null,
-    "cutPlaneMode": "AIP"|"AVP",
-    "restingMode": "base_on_hp"|"resting_on_triangular_face"|"resting_on_slant_edge"|"freely_suspended_corner",
-    "targetIsoscelesAltitude": number|null,
-    "isDevelopment": boolean,
-    "hasGeodesicString": boolean
-  },
-  "iso": {
-    "shape": "cube"|"prism-square"|"prism-pentagonal"|"prism-hexagonal"|"prism-horizontal"|"pyramid-square"|"pyramid-pentagonal"|"pyramid-hexagonal"|"frustum-cone"|"frustum-pyramid"|"cylinder"|"cylinder-horizontal"|"cone"|"sphere"|"hemisphere"|"hemisphere-down"|"prism-sphere"|"prism-cylinder",
-    "useIsoScale": boolean, "size": number|null, "height": number|null
-  },
-  "notes": string[]
-}
+### CRITICAL MODULE 3 CONVERSION RULES:
+1. BASE ROTATION IN HP (section.baseAngleDeg, 0-360°):
+   At 0°, the polygon has a bottom/top horizontal edge parallel to XY (VP) and a rising AIP cutting plane goes left-to-right (theta > 0). Compute the exact rotation angle needed:
+   - Triangle (3 sides):
+     * Edge parallel to VP: 0 (edge closer to VP: 180)
+     * Edge perpendicular to VP: 270 (vertical edge on left, corner pointing right)
+   - Square (4 sides):
+     * Two edges parallel to VP: 0
+     * All edges equally inclined (45°) to VP: 45
+   - Pentagon (5 sides):
+     * Edge parallel to VP: 0 (edge closer to VP: 36)
+     * Edge perpendicular to VP: 270 (vertical edge on left so rising AIP cuts all 5 slant edges cleanly; use 90 only if explicitly "edge on right")
+   - Hexagon (6 sides):
+     * Two edges/faces parallel to VP: 0
+     * Two edges/faces perpendicular to VP (corners on extreme left/right): 30
+   - Cylinder / Cone: 0
+
+2. RESTING CONDITION (section.restingMode):
+   - "rests on its base on HP": "base_on_hp"
+   - "rests on one of its slant faces on HP" / "triangular face on HP": "resting_on_triangular_face"
+   - "rests on one of its slant edges on HP": "resting_on_slant_edge"
+   - "freely suspended": "freely_suspended_corner"
+
+3. SECTION PLANE (cutPlaneMode, cutAngleDeg, cutHeight, cutPlaneOffset):
+   - "inclined at X° to HP" / "perpendicular to VP" / "AIP": cutPlaneMode = "AIP", cutAngleDeg = X, cutPlaneOffset = 0.
+   - "inclined at X° to VP" / "perpendicular to HP" / "AVP": cutPlaneMode = "AVP", cutAngleDeg = X.
+   - For AIP: set cutHeight = height above base on axis in mm ("bisecting the axis" => height / 2), cutPlaneOffset = 0.
+   - For AVP: set cutPlaneOffset = perpendicular distance from axis in mm (positive if "in front of axis", negative if "behind axis", 0 if "passing through axis"), cutHeight = height / 2.
+
+4. TASK MODE (lessonId & isDevelopment):
+   - If prompt asks for "development" or "lateral surface": lessonId = "m3-dev", isDevelopment = true.
+   - Otherwise ("true shape", "sectional top view", "sectional front view"): lessonId = "m3-sections", isDevelopment = false.
+   - Put ALL Module 3 fields (kind, sides, baseSize, height, baseAngleDeg, cutHeight, cutPlaneOffset, cutAngleDeg, cutPlaneMode, restingMode, isDevelopment) inside the "section" object — omit "solid".
 
 Sign conventions (First-Angle Projection):
 - Above HP => z > 0, Below HP => z < 0, On HP => z = 0
 - In front of VP => y > 0, Behind VP => y < 0, On VP => y = 0
 - "elevation" = front view (fv_length), "plan" = top view (tv_length), "ground" = HP, "altitude" = height
 - "radius R" => baseSize/diameter = 2*R
-- "bisecting the axis" => cutHeight = height/2
-- "two sides parallel to VP" => baseAngleDeg = 0; "two sides perpendicular to VP" => baseAngleDeg = 180/sides
 - "isometric projection" => useIsoScale = true; "isometric view" => useIsoScale = false`;
+
+const RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    lessonId: {
+      type: 'STRING',
+      enum: ['m1-points', 'm1-lines', 'm2-solids', 'm3-sections', 'm3-dev', 'm4-iso'],
+    },
+    point: {
+      type: 'OBJECT',
+      properties: {
+        label: { type: 'STRING' },
+        y: { type: 'NUMBER', nullable: true },
+        z: { type: 'NUMBER', nullable: true },
+      },
+    },
+    line: {
+      type: 'OBJECT',
+      properties: {
+        labels: { type: 'ARRAY', items: { type: 'STRING' } },
+        y1: { type: 'NUMBER', nullable: true },
+        z1: { type: 'NUMBER', nullable: true },
+        y2: { type: 'NUMBER', nullable: true },
+        z2: { type: 'NUMBER', nullable: true },
+        ym: { type: 'NUMBER', nullable: true },
+        zm: { type: 'NUMBER', nullable: true },
+        true_length: { type: 'NUMBER', nullable: true },
+        fv_length: { type: 'NUMBER', nullable: true },
+        tv_length: { type: 'NUMBER', nullable: true },
+        projector_dist: { type: 'NUMBER', nullable: true },
+        theta_hp_deg: { type: 'NUMBER', nullable: true },
+        phi_vp_deg: { type: 'NUMBER', nullable: true },
+        alpha_fv_deg: { type: 'NUMBER', nullable: true },
+        beta_tv_deg: { type: 'NUMBER', nullable: true },
+        vt_z: { type: 'NUMBER', nullable: true },
+        ht_y: { type: 'NUMBER', nullable: true },
+        z_trend: { type: 'STRING', enum: ['ascending', 'descending', 'any'] },
+        y_trend: { type: 'STRING', enum: ['receding', 'approaching', 'any'] },
+      },
+    },
+    solid: {
+      type: 'OBJECT',
+      properties: {
+        kind: { type: 'STRING', enum: ['prism', 'pyramid', 'cylinder', 'cone'] },
+        sides: { type: 'INTEGER' },
+        rectangular: { type: 'BOOLEAN' },
+        baseSize: { type: 'NUMBER', nullable: true },
+        baseWidth: { type: 'NUMBER', nullable: true },
+        height: { type: 'NUMBER', nullable: true },
+        baseAngleDeg: { type: 'NUMBER', nullable: true },
+        axisAngleHP: { type: 'NUMBER', nullable: true },
+        angleVP: { type: 'NUMBER', nullable: true },
+        restingHint: { type: 'STRING', nullable: true },
+      },
+    },
+    section: {
+      type: 'OBJECT',
+      properties: {
+        kind: { type: 'STRING', enum: ['prism', 'pyramid', 'cylinder', 'cone'] },
+        sides: { type: 'INTEGER' },
+        baseSize: { type: 'NUMBER', nullable: true },
+        height: { type: 'NUMBER', nullable: true },
+        baseAngleDeg: { type: 'NUMBER', nullable: true },
+        cutHeight: { type: 'NUMBER', nullable: true },
+        cutPlaneOffset: { type: 'NUMBER', nullable: true },
+        cutAngleDeg: { type: 'NUMBER', nullable: true },
+        cutPlaneMode: { type: 'STRING', enum: ['AIP', 'AVP'] },
+        restingMode: {
+          type: 'STRING',
+          enum: ['base_on_hp', 'resting_on_triangular_face', 'resting_on_slant_edge', 'freely_suspended_corner'],
+        },
+        targetIsoscelesAltitude: { type: 'NUMBER', nullable: true },
+        isDevelopment: { type: 'BOOLEAN' },
+        hasGeodesicString: { type: 'BOOLEAN' },
+      },
+      required: [
+        'kind', 'sides', 'baseSize', 'height', 'baseAngleDeg',
+        'cutHeight', 'cutPlaneOffset', 'cutAngleDeg', 'cutPlaneMode',
+        'restingMode', 'isDevelopment',
+      ],
+    },
+    iso: {
+      type: 'OBJECT',
+      properties: {
+        shape: {
+          type: 'STRING',
+          enum: [
+            'cube', 'prism-square', 'prism-pentagonal', 'prism-hexagonal', 'prism-horizontal',
+            'pyramid-square', 'pyramid-pentagonal', 'pyramid-hexagonal', 'frustum-cone',
+            'frustum-pyramid', 'cylinder', 'cylinder-horizontal', 'cone', 'sphere',
+            'hemisphere', 'hemisphere-down', 'prism-sphere', 'prism-cylinder',
+          ],
+        },
+        useIsoScale: { type: 'BOOLEAN' },
+        size: { type: 'NUMBER', nullable: true },
+        height: { type: 'NUMBER', nullable: true },
+      },
+    },
+    notes: { type: 'ARRAY', items: { type: 'STRING' } },
+  },
+  required: ['lessonId'],
+};
 
 function sendJson(res: ServerRes, status: number, payload: unknown): void {
   res.statusCode = status;
@@ -194,6 +288,7 @@ export default async function handler(req: IncomingReq, res: ServerRes): Promise
           generationConfig: {
             temperature: 0,
             responseMimeType: 'application/json',
+            responseSchema: RESPONSE_SCHEMA,
           },
         }),
       });

@@ -30,7 +30,8 @@ export interface SectionParams {
   baseSize: number;    // edge length or diameter (mm)
   height: number;      // axis height (mm)
   baseAngleDeg: number;
-  cutHeight: number;   // height where AIP meets axis (or Y-offset from axis for AVP)
+  cutHeight: number;   // height where AIP meets axis (mm)
+  cutPlaneOffset?: number; // perpendicular offset d from axis for AVP (+ in front, − behind, mm)
   cutAngleDeg: number; // angle of section plane with HP (AIP) or VP (AVP)
   distanceY: number;   // axis distance in front of VP
   restingMode?: SectionRestingMode;
@@ -63,10 +64,13 @@ export interface SectionModel {
   cutPolygonName: string;
   retainedFaces3D: Vec3[][];
   removedFaces3D: Vec3[][];
-  // Cutting plane equation: z = planeAnchorZ + (x - planeAnchorX) * planeSlope
+  // Cutting plane equation: z = planeAnchorZ + (x - planeAnchorX) * planeSlope (AIP)
+  //                     or: (y - distanceY) = avpOffsetY + (x - planeAnchorX) * planeSlope (AVP)
   planeAnchorX: number;
   planeAnchorZ: number;
   planeSlope: number;
+  avpOffsetY: number;
+  baseRadius: number;
   cutPlaneMode: CutPlaneMode;
   vtStartFV: Vec2;
   vtEndFV: Vec2;
@@ -287,11 +291,12 @@ export function buildSectionModel(params: SectionParams): SectionModel {
 
   // ── Cutting Plane Equation ──
   // AIP (perp VP, inclined θ to HP): z = planeAnchorZ + (x - planeAnchorX) * tan(θ)
-  // AVP (perp HP, inclined φ to VP): (y - distanceY) = offsetY + (x - planeAnchorX) * tan(φ)
+  // AVP (perp HP, inclined θ to VP): (y - distanceY) = d + (x - planeAnchorX) * tan(θ)
   const clampedAngle = Math.max(0, Math.min(75, params.cutAngleDeg));
   const thR = degToRad(clampedAngle);
   const slope = Math.tan(thR);
-  const avpOffsetY = Math.min(R * 0.85, Math.max(-R * 0.85, params.cutHeight - params.height / 2));
+  const rawAvpOffset = params.cutPlaneOffset ?? 0;
+  const avpOffsetY = Math.min(R * 0.99, Math.max(-R * 0.99, rawAvpOffset));
   const signedDist = (p: Vec3) =>
     cutPlaneMode === 'AVP'
       ? (p.y - params.distanceY) - (avpOffsetY + (p.x - planeAnchorX) * slope)
@@ -393,9 +398,25 @@ export function buildSectionModel(params: SectionParams): SectionModel {
       { u: alt / 2, v: 0 },
     ];
   } else {
-    cutPolygonName = isCurved
-      ? (clampedAngle < 0.5 ? 'Circle' : 'Ellipse')
-      : (POLY_NAMES[cutPolygon3D.length] ?? `${cutPolygon3D.length}-gon`);
+    if (isCurved) {
+      if (params.kind === 'cone' && cutPlaneMode === 'AVP') {
+        if (Math.abs(avpOffsetY) < 0.25) cutPolygonName = 'Isosceles Triangle';
+        else if (Math.abs(avpOffsetY) < R) cutPolygonName = 'Hyperbola';
+        else cutPolygonName = 'Tangent Line';
+      } else if (params.kind === 'cylinder' && cutPlaneMode === 'AVP') {
+        cutPolygonName = 'Rectangle';
+      } else if (params.kind === 'cone') {
+        const baseSlopeDeg = (Math.atan2(params.height, R) * 180) / Math.PI;
+        if (clampedAngle < 0.5) cutPolygonName = 'Circle';
+        else if (Math.abs(clampedAngle - baseSlopeDeg) < 1.5) cutPolygonName = 'Parabola';
+        else if (clampedAngle > baseSlopeDeg + 1.5) cutPolygonName = 'Hyperbola';
+        else cutPolygonName = 'Ellipse';
+      } else {
+        cutPolygonName = clampedAngle < 0.5 ? 'Circle' : 'Ellipse';
+      }
+    } else {
+      cutPolygonName = POLY_NAMES[cutPolygon3D.length] ?? `${cutPolygon3D.length}-gon`;
+    }
     const trueShapeRaw = cutPolygon3D.map(toPlaneUV);
     let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
     for (const pt of trueShapeRaw) {
@@ -481,6 +502,8 @@ export function buildSectionModel(params: SectionParams): SectionModel {
       planeAnchorX,
       planeAnchorZ,
       planeSlope: slope,
+      avpOffsetY,
+      baseRadius: R,
       cutPlaneMode,
       vtStartFV,
       vtEndFV,
@@ -544,6 +567,8 @@ export function buildSectionModel(params: SectionParams): SectionModel {
     planeAnchorX,
     planeAnchorZ,
     planeSlope: slope,
+    avpOffsetY,
+    baseRadius: R,
     cutPlaneMode,
     vtStartFV,
     vtEndFV,

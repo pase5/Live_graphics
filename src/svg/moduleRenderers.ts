@@ -387,9 +387,19 @@ export function renderSectionSvg(
   body.push(svgLine({ u: 0, v: -2 }, { u: 0, v: model.params.height + 5 }, DRAFT_COLORS.axis, 0.75, '8 2 1.5 2'));
 
   // Cutting Plane Line: BIS Type H (chain thin with thick end-ticks!) — VT for AIP, HT for AVP
-  if (model.cutPlaneMode === 'AVP') {
+  const isAVP = model.cutPlaneMode === 'AVP';
+  if (isAVP) {
     body.push(svgLine(model.htStartTV, model.htEndTV, DRAFT_COLORS.section, BIS_LINE_STYLES.H.strokeWidth, BIS_LINE_STYLES.H.dashArray));
+    const dxH = model.htEndTV.u - model.htStartTV.u;
+    const dyH = model.htEndTV.v - model.htStartTV.v;
+    const lH = Math.hypot(dxH, dyH) || 1;
+    const uxH = (dxH / lH) * 5;
+    const uyH = (dyH / lH) * 5;
+    body.push(svgLine(model.htStartTV, { u: model.htStartTV.u + uxH, v: model.htStartTV.v + uyH }, DRAFT_COLORS.section, 2.5));
+    body.push(svgLine({ u: model.htEndTV.u - uxH, v: model.htEndTV.v - uyH }, model.htEndTV, DRAFT_COLORS.section, 2.5));
     body.push(svgText(model.htEndTV.u + 2, model.htEndTV.v, 'HT (AVP)', DRAFT_COLORS.section, 5.2, '700', 'start', true));
+    includePoint(b, model.htStartTV.u - 6, model.htStartTV.v);
+    includePoint(b, model.htEndTV.u + 26, model.htEndTV.v);
   } else {
     body.push(svgLine(model.vtStartFV, model.vtEndFV, DRAFT_COLORS.section, BIS_LINE_STYLES.H.strokeWidth, BIS_LINE_STYLES.H.dashArray));
     // Thick Type-H end-ticks per BIS IS:10714
@@ -401,63 +411,132 @@ export function renderSectionSvg(
     body.push(svgLine(model.vtStartFV, { u: model.vtStartFV.u + ux, v: model.vtStartFV.v + uy }, DRAFT_COLORS.section, 2.5));
     body.push(svgLine({ u: model.vtEndFV.u - ux, v: model.vtEndFV.v - uy }, model.vtEndFV, DRAFT_COLORS.section, 2.5));
     body.push(svgText(model.vtEndFV.u + 2, model.vtEndFV.v + 3, 'VT', DRAFT_COLORS.section, 5.5, '700', 'start', true));
+    includePoint(b, model.vtStartFV.u - 6, model.vtStartFV.v + 8);
+    includePoint(b, model.vtEndFV.u + 16, model.vtEndFV.v + 12);
   }
 
   // Top View base outline
   const baseTvPoly = model.baseTV.map((p) => `${sx(p.u)},${sy(p.v)}`).join(' ');
   body.push(`<polygon points="${baseTvPoly}" fill="none" stroke="${DRAFT_COLORS.visible}" stroke-width="1.35"/>`);
-  // Exact cut section polygon (e.g. 7-sided Heptagon!) hatched in TV
-  const cutTvPoly = model.cutTV.map((p) => `${sx(p.u)},${sy(p.v)}`).join(' ');
-  body.push(`<polygon points="${cutTvPoly}" fill="url(#section-hatch)" stroke="${DRAFT_COLORS.section}" stroke-width="1.55"/>`);
 
-  // Vertical projectors from exact cut polygon vertices to VT in FV
-  for (let i = 0; i < model.cutPolygon3D.length; i++) {
-    if (model.isCurved && i % 4 !== 0) continue;
-    const p3 = model.cutPolygon3D[i];
-    body.push(svgLine(model.cutTV[i], { u: p3.x, v: p3.z }, DRAFT_COLORS.projector, 0.42, '', 0.48));
-    if (!model.isCurved) {
-      body.push(svgPoint(model.cutTV[i], `${i + 1}`, DRAFT_COLORS.section, 2.2, 4.2, 1.15, 4.2));
+  if (isAVP) {
+    // AVP: Hatch Sectional FRONT VIEW (not Top View!) and mark cut points along HT in TV
+    const cutFV = model.cutPolygon3D.map((p) => ({ u: p.x, v: p.z }));
+    const cutFvPoly = cutFV.map((p) => `${sx(p.u)},${sy(p.v)}`).join(' ');
+    body.push(`<polygon points="${cutFvPoly}" fill="url(#section-hatch)" stroke="${DRAFT_COLORS.section}" stroke-width="1.6"/>`);
+    // Center axis mark in TV + offset circle of radius |d|
+    const axisTV: Vec2 = { u: model.planeAnchorX, v: -model.params.distanceY };
+    body.push(svgPoint(axisTV, 'o', DRAFT_COLORS.axis, 2.2, -3.5, 1.5, 4.4));
+    if (Math.abs(model.avpOffsetY) > 0.3) {
+      const rOff = Math.abs(model.avpOffsetY);
+      body.push(`<circle cx="${sx(axisTV.u)}" cy="${sy(axisTV.v)}" r="${rOff.toFixed(2)}" fill="none" stroke="${DRAFT_COLORS.dim}" stroke-width="0.65" stroke-dasharray="2.5 2"/>`);
+    }
+    for (let i = 0; i < model.cutPolygon3D.length; i++) {
+      if (model.isCurved && i % 4 !== 0) continue;
+      body.push(svgLine(model.cutTV[i], cutFV[i], DRAFT_COLORS.projector, 0.42, '', 0.48));
+      if (!model.isCurved) {
+        body.push(svgPoint(cutFV[i], `${i + 1}'`, DRAFT_COLORS.section, 2.2, -3.2, 1.15, 4.0));
+      }
+    }
+  } else {
+    // AIP: Hatch Sectional TOP VIEW (exact cut polygon, e.g. 7-sided Heptagon!)
+    const cutTvPoly = model.cutTV.map((p) => `${sx(p.u)},${sy(p.v)}`).join(' ');
+    body.push(`<polygon points="${cutTvPoly}" fill="url(#section-hatch)" stroke="${DRAFT_COLORS.section}" stroke-width="1.55"/>`);
+    for (let i = 0; i < model.cutPolygon3D.length; i++) {
+      if (model.isCurved && i % 4 !== 0) continue;
+      const p3 = model.cutPolygon3D[i];
+      body.push(svgLine(model.cutTV[i], { u: p3.x, v: p3.z }, DRAFT_COLORS.projector, 0.42, '', 0.48));
+      if (!model.isCurved) {
+        body.push(svgPoint(model.cutTV[i], `${i + 1}`, DRAFT_COLORS.section, 2.2, 4.2, 1.15, 4.2));
+      }
     }
   }
 
-  // True Shape of Section panel placed cleanly on the right (exact spacing!)
+  // True Shape of Section panel with thin perpendicular projectors & parallel X1Y1 reference line!
   const maxSolidX = Math.max(...model.baseVerts.map((p) => p.x), ...model.topVerts.map((p) => p.x), 24);
-  const tsOffsetX = Math.max(66, maxSolidX + 26 + model.trueShapeLength * 0.55);
+  const tsOffsetX = Math.max(72, maxSolidX + 30 + model.trueShapeLength * 0.55);
   const tsOffsetY = Math.max(24, model.params.height * 0.48);
+
+  // Parallel X1Y1 auxiliary reference line positioned cleanly between trace and True Shape
+  const x1y1X = tsOffsetX - Math.max(18, model.trueShapeLength * 0.5 + 10);
+  const x1y1Top = tsOffsetY + model.trueShapeWidth / 2 + 6;
+  const x1y1Bot = tsOffsetY - model.trueShapeWidth / 2 - 6;
+  body.push(svgLine({ u: x1y1X, v: x1y1Bot }, { u: x1y1X, v: x1y1Top }, DRAFT_COLORS.active, 0.85));
+  body.push(svgText(x1y1X, x1y1Top + 4, 'X₁', DRAFT_COLORS.active, 4.6, '700', 'middle', true));
+  body.push(svgText(x1y1X, x1y1Bot - 4, 'Y₁', DRAFT_COLORS.active, 4.6, '700', 'middle', true));
+
+  // Thin continuous projectors perpendicular to VT (AIP) or HT (AVP) linking cut plane to True Shape
+  const traceProjPts = isAVP ? model.cutTV : model.cutPolygon3D.map((p) => ({ u: p.x, v: p.z }));
+  const sampleStep = model.isCurved ? Math.max(1, Math.floor(traceProjPts.length / 8)) : 1;
+  for (let i = 0; i < traceProjPts.length; i += sampleStep) {
+    const srcPt = traceProjPts[i];
+    const tsPt = model.trueShape[i];
+    if (!srcPt || !tsPt) continue;
+    body.push(
+      svgLine(srcPt, { u: x1y1X, v: tsPt.v + tsOffsetY }, DRAFT_COLORS.projector, 0.36, '2 1.8', 0.45),
+    );
+    body.push(
+      svgLine({ u: x1y1X, v: tsPt.v + tsOffsetY }, { u: tsPt.u + tsOffsetX, v: tsPt.v + tsOffsetY }, DRAFT_COLORS.projector, 0.36, '', 0.42),
+    );
+  }
+
   const tsPoly = model.trueShape.map((p) => `${sx(p.u + tsOffsetX)},${sy(p.v + tsOffsetY)}`).join(' ');
   body.push(`<polygon points="${tsPoly}" fill="url(#section-hatch)" stroke="${DRAFT_COLORS.active}" stroke-width="1.65"/>`);
   const shapeTag = model.isCurved || model.cutPolygonName === 'Isosceles Triangle'
     ? model.cutPolygonName.toUpperCase()
     : `${model.cutPolygonName.toUpperCase()} (${model.cutPolygon3D.length} sides)`;
-  body.push(svgText(tsOffsetX, tsOffsetY + model.trueShapeWidth / 2 + 12, `TRUE SHAPE · ${shapeTag}`, DRAFT_COLORS.active, 5.0, '700'));
-  body.push(svgText(tsOffsetX, tsOffsetY - model.trueShapeWidth / 2 - 10, `${model.trueShapeLength.toFixed(2)} × ${model.trueShapeWidth.toFixed(2)} mm`, DRAFT_COLORS.active, 4.8, '600', 'middle', true));
-  includePoint(b, tsOffsetX - model.trueShapeLength / 2 - 14, tsOffsetY + model.trueShapeWidth / 2 + 18);
-  includePoint(b, tsOffsetX + model.trueShapeLength / 2 + 16, tsOffsetY - model.trueShapeWidth / 2 - 14);
+  const tsMaxV = model.trueShape.length > 0 ? Math.max(...model.trueShape.map((p) => p.v + tsOffsetY)) : tsOffsetY + model.trueShapeWidth / 2;
+  const tsMinV = model.trueShape.length > 0 ? Math.min(...model.trueShape.map((p) => p.v + tsOffsetY)) : tsOffsetY - model.trueShapeWidth / 2;
+  body.push(svgText(tsOffsetX, tsMaxV + 10, `TRUE SHAPE · ${shapeTag}`, DRAFT_COLORS.active, 4.9, '700'));
+  body.push(svgText(tsOffsetX, tsMinV - 9, `${model.trueShapeLength.toFixed(2)} × ${model.trueShapeWidth.toFixed(2)} mm`, DRAFT_COLORS.active, 4.8, '600', 'middle', true));
+  includePoint(b, tsOffsetX - model.trueShapeLength / 2 - 16, tsMaxV + 18);
+  includePoint(b, tsOffsetX + model.trueShapeLength / 2 + 18, tsMinV - 14);
 
   if (opts.showDimensions) {
-    if (model.restingMode === 'base_on_hp') {
-      body.push(svgLinearDimension({ u: -20, v: 0 }, { u: -20, v: model.params.cutHeight }, 14, `h=${formatMm(model.params.cutHeight)}`));
-    }
-    const angOrigin: Vec2 = { u: model.planeAnchorX, v: model.planeAnchorZ };
-    body.push(svgLine(angOrigin, { u: angOrigin.u + 22, v: angOrigin.v }, DRAFT_COLORS.projector, 0.5, '2 2'));
-    if (model.params.cutAngleDeg > 3) {
-      body.push(svgAngleArc(angOrigin, 14, 0, model.params.cutAngleDeg, `θ=${formatDeg(model.params.cutAngleDeg)}`, DRAFT_COLORS.section));
+    if (isAVP) {
+      // Dimension θ and offset d on HT in Top View (per KTU AVP rubric!)
+      const axisTV: Vec2 = { u: model.planeAnchorX, v: -model.params.distanceY };
+      const htAnchor: Vec2 = { u: model.planeAnchorX, v: -(model.params.distanceY + model.avpOffsetY) };
+      body.push(svgLine(htAnchor, { u: htAnchor.u + 22, v: htAnchor.v }, DRAFT_COLORS.projector, 0.5, '2 2'));
+      if (model.params.cutAngleDeg > 3) {
+        body.push(svgAngleArc(htAnchor, 13, -model.params.cutAngleDeg, 0, `θ=${formatDeg(model.params.cutAngleDeg)}`, DRAFT_COLORS.section));
+      }
+      if (Math.abs(model.avpOffsetY) > 0.3) {
+        body.push(svgLinearDimension(axisTV, htAnchor, 12, `d=${formatMm(model.avpOffsetY)}`));
+      }
+    } else {
+      if (model.restingMode === 'base_on_hp') {
+        body.push(svgLinearDimension({ u: -20, v: 0 }, { u: -20, v: model.params.cutHeight }, 14, `h=${formatMm(model.params.cutHeight)}`));
+      }
+      const angOrigin: Vec2 = { u: model.planeAnchorX, v: model.planeAnchorZ };
+      body.push(svgLine(angOrigin, { u: angOrigin.u + 22, v: angOrigin.v }, DRAFT_COLORS.projector, 0.5, '2 2'));
+      if (model.params.cutAngleDeg > 3) {
+        body.push(svgAngleArc(angOrigin, 14, 0, model.params.cutAngleDeg, `θ=${formatDeg(model.params.cutAngleDeg)}`, DRAFT_COLORS.section));
+      }
     }
   }
 
   if (opts.showMistake) {
+    const viewName = isAVP ? 'FV' : 'TV';
     body.push(
-      svgText(10, -Math.max(...model.baseTV.map((p) => -p.v)) - 14, '⚠ Common mistake: treating hatched TV area as True Shape (TV is foreshortened by cos θ!)', DRAFT_COLORS.mistake, 4.6, '700'),
+      svgText(10, -Math.max(...model.baseTV.map((p) => -p.v)) - 14, `⚠ Common mistake: treating hatched ${viewName} area as True Shape (${viewName} is foreshortened by cos θ!)`, DRAFT_COLORS.mistake, 4.6, '700'),
     );
   }
+
+  const sheetTitle = isAVP
+    ? 'Section of Solid — TV, Sectional FV & True Shape'
+    : 'Section of Solid — FV, Sectional TV & True Shape';
+  const sheetSub = isAVP
+    ? `Offset d = ${formatMm(model.avpOffsetY)}mm  |  Cutting Plane θ = ${formatDeg(model.params.cutAngleDeg)}`
+    : `Cut Height = ${formatMm(model.params.cutHeight)}mm  |  Cutting Plane θ = ${formatDeg(model.params.cutAngleDeg)}`;
 
   return wrapSvg(
     b,
     body.join(''),
     opts.showGrid,
-    'Section of Solid — FV, Sectional TV & True Shape',
-    `Cut Height = ${formatMm(model.params.cutHeight)}mm  |  Cutting Plane θ = ${formatDeg(model.params.cutAngleDeg)}`,
-    20,
+    sheetTitle,
+    sheetSub,
+    22,
   );
 }
 
