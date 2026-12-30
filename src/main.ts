@@ -13,6 +13,12 @@ import {
   analyzeCustomQuestion,
   type AnalyzedQuestionResult,
 } from './parser/geminiAnalyzer.ts';
+import {
+  askMew,
+  getMewQuickPrompts,
+  type MewContext,
+  type MewMessage,
+} from './parser/mewChat.ts';
 import { SAMPLE_QUESTIONS, type ParsedQuestion } from './math/questionParser.ts';
 import { buildSectionModel, type SectionParams } from './math/sections.ts';
 import { buildSolid, type SolidKind, type SolidParams } from './math/solids.ts';
@@ -312,9 +318,10 @@ appEl.innerHTML = `
         </div>
       </div>
 
-      <div class="buddy-tabs">
-        <button type="button" class="buddy-tab active" data-btab="tips">Coach Tips</button>
-        <button type="button" class="buddy-tab" data-btab="quiz">Pop Quiz</button>
+      <div class="buddy-tabs three">
+        <button type="button" class="buddy-tab active" data-btab="chat">Ask Mew</button>
+        <button type="button" class="buddy-tab" data-btab="tips">Tips</button>
+        <button type="button" class="buddy-tab" data-btab="quiz">Quiz</button>
       </div>
 
       <div class="buddy-body" id="buddyBody"></div>
@@ -1367,13 +1374,58 @@ const buddyRole = document.getElementById('buddyRole')!;
 const buddyStreak = document.getElementById('buddyStreak')!;
 const buddyState = {
   open: false,
-  tab: 'tips' as 'tips' | 'quiz',
+  tab: 'chat' as 'chat' | 'tips' | 'quiz',
   tipIndex: -1, // -1 = live contextual tip
   quizIndex: 0,
   selectedOption: null as number | null,
   streak: 0,
   lastLesson: '',
+  chatMessages: [] as MewMessage[],
+  chatBusy: false,
+  chatError: '',
+  chatDraft: '',
 };
+
+function buildMewContext(): MewContext {
+  const lesson = currentLesson();
+  const parameters: Record<string, unknown> =
+    lesson.mode === 'point'
+      ? { ...state.point }
+      : lesson.mode === 'line'
+        ? { ...state.line }
+        : lesson.mode === 'solid'
+          ? { ...state.solid }
+          : lesson.mode === 'section' || lesson.mode === 'development'
+            ? { ...state.section }
+            : { ...state.iso };
+  return {
+    lessonId: state.lessonId,
+    lessonTitle: lesson.title,
+    module: lesson.module,
+    stage: state.stage,
+    parameters,
+    activeCustomQuestion: state.activeCustomQuestion?.raw ?? null,
+  };
+}
+
+function formatMewText(raw: string): string {
+  const escaped = raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return escaped
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\n/g, '<br>');
+}
+
+function currentBuddySpeechText(): string {
+  if (buddyState.tab === 'chat') {
+    const lastModel = [...buddyState.chatMessages].reverse().find((m) => m.role === 'model');
+    if (lastModel) return lastModel.text.replace(/[*`]/g, '').replace(/′/g, ' prime ');
+  }
+  return currentBuddyTipText().replace(/′/g, ' prime ');
+}
 
 function currentBuddyTipText(): string {
   const lesson = BUDDY_CONTENT[state.lessonId];
@@ -1399,19 +1451,106 @@ function bounceBuddy(): void {
   buddyFab.classList.add('bounce');
 }
 
+async function sendMewMessage(textOverride?: string): Promise<void> {
+  const inputEl = document.getElementById('buddyChatInput') as HTMLInputElement | null;
+  const text = (textOverride ?? inputEl?.value ?? buddyState.chatDraft).trim();
+  if (!text || buddyState.chatBusy) return;
+
+  const priorHistory = buddyState.chatMessages.slice(-10);
+  buddyState.chatMessages.push({ role: 'user', text });
+  buddyState.chatDraft = '';
+  buddyState.chatBusy = true;
+  buddyState.chatError = '';
+  buddyState.tab = 'chat';
+  renderBuddy();
+
+  try {
+    const res = await askMew(text, priorHistory, buildMewContext());
+    buddyState.chatMessages.push({ role: 'model', text: res.reply });
+    bounceBuddy();
+  } catch (err) {
+    buddyState.chatError = err instanceof Error ? err.message : 'Could not reach Mew right now.';
+  } finally {
+    buddyState.chatBusy = false;
+    renderBuddy();
+    const nextInput = document.getElementById('buddyChatInput') as HTMLInputElement | null;
+    if (nextInput && buddyState.open && buddyState.tab === 'chat') {
+      nextInput.focus();
+    }
+  }
+}
+
 function renderBuddy(): void {
   const content = BUDDY_CONTENT[state.lessonId] ?? BUDDY_CONTENT['m2-solids'];
+  const lesson = currentLesson();
   if (buddyState.lastLesson !== state.lessonId) {
     buddyState.lastLesson = state.lessonId;
     buddyState.tipIndex = -1;
     buddyState.quizIndex = 0;
     buddyState.selectedOption = null;
   }
-  buddyRole.textContent = `${content.name} · Study Coach`;
+  buddyRole.textContent = `${content.name} · AI Study Buddy`;
   buddyStreak.textContent = `🔥 ${buddyState.streak}`;
   document.querySelectorAll('.buddy-tab').forEach((btn) => {
     btn.classList.toggle('active', (btn as HTMLElement).dataset.btab === buddyState.tab);
   });
+
+  if (buddyState.tab === 'chat') {
+    const quickPrompts = getMewQuickPrompts(state.lessonId);
+    const msgsHtml = buddyState.chatMessages.length > 0
+      ? buddyState.chatMessages
+          .map((m) => `<div class="buddy-msg ${m.role}">${formatMewText(m.text)}</div>`)
+          .join('')
+      : `<div class="buddy-msg model">Hey! I'm <strong>Mew</strong> — I can see your <strong>${lesson.title}</strong> view right now. Ask me about formulas, steps, angles, or exam tricks!</div>`;
+    const typingHtml = buddyState.chatBusy
+      ? `<div class="buddy-msg model typing" aria-label="Mew is thinking"><span></span><span></span><span></span></div>`
+      : '';
+    const errHtml = buddyState.chatError
+      ? `<div class="buddy-chat-err">• ${formatMewText(buddyState.chatError)}</div>`
+      : '';
+
+    buddyBody.innerHTML = `
+      <div class="buddy-chat-log" id="buddyChatLog">
+        ${msgsHtml}
+        ${typingHtml}
+      </div>
+      ${errHtml}
+      <div class="buddy-quick-row">
+        ${quickPrompts.map((p) => `<button type="button" class="buddy-chip" data-mprompt="${p}" ${buddyState.chatBusy ? 'disabled' : ''}>${p}</button>`).join('')}
+        ${buddyState.chatMessages.length > 0 ? `<button type="button" class="buddy-chip ghost" id="buddyClearChatBtn">Clear</button>` : ''}
+      </div>
+      <form class="buddy-chat-form" id="buddyChatForm">
+        <input type="text" id="buddyChatInput" class="buddy-chat-input" placeholder="Ask Mew anything…" maxlength="1500" autocomplete="off" value="${buddyState.chatDraft.replace(/"/g, '&quot;')}" ${buddyState.chatBusy ? 'disabled' : ''} />
+        <button type="submit" class="buddy-send-btn" aria-label="Send message" ${buddyState.chatBusy ? 'disabled' : ''}>
+          <svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
+        </button>
+      </form>
+    `;
+
+    const logEl = document.getElementById('buddyChatLog');
+    if (logEl) logEl.scrollTop = logEl.scrollHeight;
+
+    const inputEl = document.getElementById('buddyChatInput') as HTMLInputElement | null;
+    inputEl?.addEventListener('input', () => {
+      buddyState.chatDraft = inputEl.value;
+    });
+    document.getElementById('buddyChatForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void sendMewMessage();
+    });
+    buddyBody.querySelectorAll('[data-mprompt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const prompt = (btn as HTMLElement).dataset.mprompt;
+        if (prompt) void sendMewMessage(prompt);
+      });
+    });
+    document.getElementById('buddyClearChatBtn')?.addEventListener('click', () => {
+      buddyState.chatMessages = [];
+      buddyState.chatError = '';
+      renderBuddy();
+    });
+    return;
+  }
 
   if (buddyState.tab === 'tips') {
     const tipText = currentBuddyTipText();
@@ -1512,14 +1651,14 @@ buddyFab.addEventListener('click', () => toggleBuddy());
 document.getElementById('buddyCloseBtn')?.addEventListener('click', () => toggleBuddy(false));
 document.querySelectorAll('.buddy-tab').forEach((btn) => {
   btn.addEventListener('click', () => {
-    buddyState.tab = (btn as HTMLElement).dataset.btab as 'tips' | 'quiz';
+    buddyState.tab = (btn as HTMLElement).dataset.btab as 'chat' | 'tips' | 'quiz';
     renderBuddy();
   });
 });
 document.getElementById('buddySpeakBtn')?.addEventListener('click', () => {
   if (!('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(currentBuddyTipText().replace(/′/g, ' prime '));
+  const utter = new SpeechSynthesisUtterance(currentBuddySpeechText());
   utter.rate = 1.02;
   window.speechSynthesis.speak(utter);
 });

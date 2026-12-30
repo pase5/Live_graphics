@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import analyzeHandler from './api/analyze.ts';
+import chatHandler from './api/chat.ts';
 
 function localApiProxyPlugin(): Plugin {
   return {
@@ -25,6 +26,14 @@ function localApiProxyPlugin(): Plugin {
           return;
         }
         void analyzeHandler(req, res);
+      });
+
+      server.middlewares.use('/api/chat', (req, res, next) => {
+        if (!req.method) {
+          next();
+          return;
+        }
+        void chatHandler(req, res);
       });
     },
   };
