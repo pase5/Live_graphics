@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/geometry.test.ts tests/universal_solver.test.ts tests/solver.test.ts tests/gemini.test.ts tests/mew_chat.test.ts tests/accuracy_99.test.ts"
+    "test": "node --experimental-strip-types --test tests/geometry.test.ts tests/universal_solver.test.ts tests/solver.test.ts tests/gemini.test.ts tests/mew_chat.test.ts tests/accuracy_99.test.ts tests/pyq.test.ts"
   },
   "dependencies": {
     "three": "^0.172.0"

@@ -5,6 +5,7 @@
  */
 
 import { BUDDY_CONTENT, getLiveBuddyTip } from './data/buddyCoach.ts';
+import { PYQ_BANK, type PyqItem, type PyqModule } from './data/pyqBank.ts';
 import curriculum from './data/lessons.json';
 import { buildIsoModel, type IsoParams, type IsoShapeKind } from './math/isometric.ts';
 import { buildLineModel, buildLineModelFromSolved, buildPointModel, type LineParams, type PointParams } from './math/pointsLines.ts';
@@ -318,8 +319,9 @@ appEl.innerHTML = `
         </div>
       </div>
 
-      <div class="buddy-tabs three">
-        <button type="button" class="buddy-tab active" data-btab="chat">Ask Mew</button>
+      <div class="buddy-tabs four">
+        <button type="button" class="buddy-tab active" data-btab="chat">Ask</button>
+        <button type="button" class="buddy-tab" data-btab="pyq">PYQ</button>
         <button type="button" class="buddy-tab" data-btab="tips">Tips</button>
         <button type="button" class="buddy-tab" data-btab="quiz">Quiz</button>
       </div>
@@ -1377,9 +1379,27 @@ const buddyFab = document.getElementById('buddyFab')!;
 const buddyBody = document.getElementById('buddyBody')!;
 const buddyRole = document.getElementById('buddyRole')!;
 const buddyStreak = document.getElementById('buddyStreak')!;
+const PYQ_STORAGE_KEY = 'lg_pyq_done';
+function loadSolvedPyqs(): string[] {
+  try {
+    const raw = localStorage.getItem(PYQ_STORAGE_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.filter((s) => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function saveSolvedPyqs(ids: string[]): void {
+  try {
+    localStorage.setItem(PYQ_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 const buddyState = {
   open: false,
-  tab: 'chat' as 'chat' | 'tips' | 'quiz',
+  tab: 'chat' as 'chat' | 'pyq' | 'tips' | 'quiz',
   tipIndex: -1, // -1 = live contextual tip
   quizIndex: 0,
   selectedOption: null as number | null,
@@ -1389,7 +1409,57 @@ const buddyState = {
   chatBusy: false,
   chatError: '',
   chatDraft: '',
+  pyqFilter: 'ALL' as 'ALL' | PyqModule,
+  pyqIndex: 0,
+  pyqHints: 0,
+  pyqShowAns: false,
+  pyqSolved: loadSolvedPyqs(),
 };
+
+function filteredPyqs(): PyqItem[] {
+  return buddyState.pyqFilter === 'ALL'
+    ? PYQ_BANK
+    : PYQ_BANK.filter((q) => q.module === buddyState.pyqFilter);
+}
+
+function currentPyq(): PyqItem {
+  const list = filteredPyqs();
+  return list[buddyState.pyqIndex % list.length] ?? PYQ_BANK[0];
+}
+
+function loadPyqIntoViewport(item: PyqItem): void {
+  stopAutoPlay();
+  state.lessonId = item.lessonId;
+  state.drawStep = 1;
+  state.stage = 'explore';
+  state.showMistake = false;
+  if (item.pointParams) Object.assign(state.point, item.pointParams);
+  if (item.lineParams) Object.assign(state.line, item.lineParams);
+  if (item.solidParams) {
+    state.solid.rectangular = Boolean(item.solidParams.rectangular);
+    state.solid.baseWidth = item.solidParams.baseWidth;
+    Object.assign(state.solid, item.solidParams);
+  }
+  if (item.sectionParams) {
+    state.section.restingMode = item.sectionParams.restingMode ?? 'base_on_hp';
+    state.section.cutPlaneMode = item.sectionParams.cutPlaneMode ?? 'AIP';
+    state.section.cutPlaneOffset = item.sectionParams.cutPlaneOffset ?? 0;
+    state.section.targetIsoscelesAltitude = item.sectionParams.targetIsoscelesAltitude;
+    Object.assign(state.section, item.sectionParams);
+  }
+  if (item.isoParams) Object.assign(state.iso, item.isoParams);
+
+  if (item.lessonId === 'm4-iso') {
+    viewport.setCameraPreset('iso');
+  } else {
+    viewport.showOrthoPlanes();
+    viewport.setUnfoldProgress(0);
+    viewport.setCameraPreset('iso');
+  }
+  if (window.innerWidth <= 720) state.mobileTab = '3d';
+  renderAll();
+  bounceBuddy();
+}
 
 function buildMewContext(): MewContext {
   const lesson = currentLesson();
@@ -1428,6 +1498,11 @@ function currentBuddySpeechText(): string {
   if (buddyState.tab === 'chat') {
     const lastModel = [...buddyState.chatMessages].reverse().find((m) => m.role === 'model');
     if (lastModel) return lastModel.text.replace(/[*`]/g, '').replace(/′/g, ' prime ');
+  }
+  if (buddyState.tab === 'pyq') {
+    const item = currentPyq();
+    const latestHint = buddyState.pyqHints > 0 ? ` Hint: ${item.hints[buddyState.pyqHints - 1]}` : '';
+    return `${item.question}${latestHint}`.replace(/′/g, ' prime ');
   }
   return currentBuddyTipText().replace(/′/g, ' prime ');
 }
@@ -1557,6 +1632,106 @@ function renderBuddy(): void {
     return;
   }
 
+  if (buddyState.tab === 'pyq') {
+    const list = filteredPyqs();
+    const idx = buddyState.pyqIndex % list.length;
+    const item = list[idx] ?? PYQ_BANK[0];
+    const isSolved = buddyState.pyqSolved.includes(item.id);
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const hintsHtml = buddyState.pyqHints > 0
+      ? `<ol class="pyq-hints">${item.hints.slice(0, buddyState.pyqHints).map((h) => `<li>${esc(h)}</li>`).join('')}</ol>`
+      : '';
+    const ansHtml = buddyState.pyqShowAns
+      ? `<div class="pyq-answer"><strong>Target check:</strong> ${esc(item.expectedSummary)}</div>`
+      : '';
+
+    buddyBody.innerHTML = `
+      <div class="pyq-toolbar">
+        <div class="pyq-filters">
+          ${(['ALL', 'M1', 'M2', 'M3', 'M4'] as const).map((f) => `<button type="button" class="buddy-chip ${buddyState.pyqFilter === f ? 'active' : ''}" data-pfilter="${f}">${f === 'ALL' ? 'All' : f}</button>`).join('')}
+        </div>
+        <span class="pyq-progress">${buddyState.pyqSolved.length}/${PYQ_BANK.length} done</span>
+      </div>
+      <div class="pyq-card">
+        <div class="pyq-meta">
+          <span class="pyq-tag">${esc(item.tag)}</span>
+          <span class="pyq-badge">${esc(item.marks)} · ${esc(item.difficulty)}</span>
+        </div>
+        <p class="pyq-question">${esc(item.question)}</p>
+        ${hintsHtml}
+        ${ansHtml}
+      </div>
+      <div class="buddy-actions">
+        <button type="button" class="mini-btn primary" id="pyqHintBtn" ${buddyState.pyqHints >= 3 ? 'disabled' : ''}>Hint (${buddyState.pyqHints}/3)</button>
+        <button type="button" class="mini-btn" id="pyqAiHintBtn">AI Coach</button>
+        <button type="button" class="mini-btn" id="pyqLoadBtn">Visualize</button>
+        <button type="button" class="mini-btn" id="pyqAnsBtn">${buddyState.pyqShowAns ? 'Hide Key' : 'Answer'}</button>
+      </div>
+      <div class="pyq-nav">
+        <button type="button" class="buddy-chip ${isSolved ? 'solved' : ''}" id="pyqSolveBtn">${isSolved ? '✓ Solved' : 'Mark Solved'}</button>
+        <div class="pyq-nav-right">
+          <span class="pyq-count">${idx + 1}/${list.length}</span>
+          <button type="button" class="buddy-chip ghost" id="pyqShuffleBtn">Shuffle</button>
+          <button type="button" class="buddy-chip" id="pyqNextBtn">Next →</button>
+        </div>
+      </div>
+    `;
+
+    buddyBody.querySelectorAll('[data-pfilter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        buddyState.pyqFilter = (btn as HTMLElement).dataset.pfilter as 'ALL' | PyqModule;
+        buddyState.pyqIndex = 0;
+        buddyState.pyqHints = 0;
+        buddyState.pyqShowAns = false;
+        renderBuddy();
+      });
+    });
+    document.getElementById('pyqHintBtn')?.addEventListener('click', () => {
+      buddyState.pyqHints = Math.min(3, buddyState.pyqHints + 1);
+      bounceBuddy();
+      renderBuddy();
+    });
+    document.getElementById('pyqAnsBtn')?.addEventListener('click', () => {
+      buddyState.pyqShowAns = !buddyState.pyqShowAns;
+      renderBuddy();
+    });
+    document.getElementById('pyqLoadBtn')?.addEventListener('click', () => {
+      loadPyqIntoViewport(item);
+    });
+    document.getElementById('pyqAiHintBtn')?.addEventListener('click', () => {
+      const prompt = `Coach me on this ${item.module} exam question WITHOUT giving away the whole final answer at once. Give me a sharp next-step hint (I've already seen ${buddyState.pyqHints}/3 hints): "${item.question}"`;
+      void sendMewMessage(prompt);
+    });
+    document.getElementById('pyqSolveBtn')?.addEventListener('click', () => {
+      if (buddyState.pyqSolved.includes(item.id)) {
+        buddyState.pyqSolved = buddyState.pyqSolved.filter((id) => id !== item.id);
+      } else {
+        buddyState.pyqSolved = [...buddyState.pyqSolved, item.id];
+        buddyState.streak += 1;
+        bounceBuddy();
+      }
+      saveSolvedPyqs(buddyState.pyqSolved);
+      renderBuddy();
+    });
+    document.getElementById('pyqShuffleBtn')?.addEventListener('click', () => {
+      if (list.length > 1) {
+        let next = Math.floor(Math.random() * list.length);
+        if (next === idx) next = (idx + 1) % list.length;
+        buddyState.pyqIndex = next;
+      }
+      buddyState.pyqHints = 0;
+      buddyState.pyqShowAns = false;
+      renderBuddy();
+    });
+    document.getElementById('pyqNextBtn')?.addEventListener('click', () => {
+      buddyState.pyqIndex = (idx + 1) % list.length;
+      buddyState.pyqHints = 0;
+      buddyState.pyqShowAns = false;
+      renderBuddy();
+    });
+    return;
+  }
+
   if (buddyState.tab === 'tips') {
     const tipText = currentBuddyTipText();
     const label = buddyState.tipIndex < 0 ? 'Live tip' : `Tip ${(buddyState.tipIndex % content.tips.length) + 1}/${content.tips.length}`;
@@ -1656,7 +1831,7 @@ buddyFab.addEventListener('click', () => toggleBuddy());
 document.getElementById('buddyCloseBtn')?.addEventListener('click', () => toggleBuddy(false));
 document.querySelectorAll('.buddy-tab').forEach((btn) => {
   btn.addEventListener('click', () => {
-    buddyState.tab = (btn as HTMLElement).dataset.btab as 'chat' | 'tips' | 'quiz';
+    buddyState.tab = (btn as HTMLElement).dataset.btab as 'chat' | 'pyq' | 'tips' | 'quiz';
     renderBuddy();
   });
 });

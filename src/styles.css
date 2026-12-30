@@ -1094,8 +1094,8 @@ select {
   padding: 3px;
   border-radius: 999px;
 }
-.buddy-tabs.three {
-  grid-template-columns: 1.25fr 0.85fr 0.85fr;
+.buddy-tabs.four {
+  grid-template-columns: repeat(4, 1fr);
 }
 .buddy-tab {
   appearance: none;
@@ -1285,7 +1285,112 @@ select {
   background: transparent;
   color: var(--text-muted);
 }
+.buddy-chip.active,
+.buddy-chip.solved {
+  background: var(--sage-grad);
+  border-color: transparent;
+  color: #ffffff;
+}
 .buddy-chip:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Mew PYQ Practice Mode */
+.pyq-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pyq-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pyq-progress {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.8px;
+  font-weight: 700;
+  color: var(--sage-dark);
+  white-space: nowrap;
+}
+.pyq-card {
+  background: var(--sage-soft);
+  border: 1px solid rgba(88, 113, 98, 0.18);
+  border-radius: 14px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 220px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pyq-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pyq-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sage-dark);
+}
+.pyq-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.pyq-question {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.46;
+  color: #232a26;
+  font-weight: 500;
+}
+.pyq-hints {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.2px;
+  line-height: 1.4;
+  color: #2e3b33;
+}
+.pyq-answer {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.6px;
+  line-height: 1.4;
+  color: var(--sage-dark);
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px dashed rgba(88, 113, 98, 0.35);
+  border-radius: 9px;
+  padding: 6px 8px;
+}
+.pyq-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 2px;
+  border-top: 1px solid var(--border);
+}
+.pyq-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pyq-count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
 .buddy-chat-form {
   display: flex;
   align-items: center;
@@ -2163,6 +2268,27 @@ html[data-theme="dark"] .buddy-chip:hover:not(:disabled) {
 html[data-theme="dark"] .buddy-chip.ghost {
   background: transparent;
   color: #9aa49e;
+}
+html[data-theme="dark"] .buddy-chip.active,
+html[data-theme="dark"] .buddy-chip.solved {
+  background: linear-gradient(135deg, #5d7b6a 0%, #3d5447 100%);
+  color: #f6f9f7;
+  border-color: rgba(180, 208, 191, 0.35);
+}
+html[data-theme="dark"] .pyq-card {
+  background: rgba(134, 170, 150, 0.12);
+  border-color: rgba(134, 170, 150, 0.24);
+}
+html[data-theme="dark"] .pyq-question {
+  color: #e9efeb;
+}
+html[data-theme="dark"] .pyq-hints {
+  color: #cdd7d1;
+}
+html[data-theme="dark"] .pyq-answer {
+  background: #141917;
+  border-color: rgba(180, 208, 191, 0.35);
+  color: #b8d5c3;
 }
 html[data-theme="dark"] .buddy-chat-input {
   background: #131715;
