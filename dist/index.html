@@ -3,7 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#587162" />
+    <meta name="theme-color" content="#587162" id="metaThemeColor" />
+    <script>
+      try {
+        var t = localStorage.getItem('lg_theme');
+        if (t === 'dark') {
+          document.documentElement.dataset.theme = 'dark';
+          document.getElementById('metaThemeColor')?.setAttribute('content', '#111412');
+        }
+      } catch (e) {}
+    </script>
     <meta name="author" content="Pranav S" />
     <meta name="application-name" content="Live graphics" />
     <meta name="apple-mobile-web-app-title" content="Live graphics" />
@@ -230,9 +239,9 @@
         align-items: center;
       }
     </style>
-    <script type="module" crossorigin src="./assets/index-DLYofTvk.js"></script>
+    <script type="module" crossorigin src="./assets/index-CLuTLvpD.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-DOpkAkZY.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-CrsUdGQi.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-1YyQ3OsO.css">
   </head>
   <body>
     <div id="app-loader" role="status" aria-live="polite" aria-label="Loading Live graphics">

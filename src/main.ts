@@ -122,6 +122,9 @@ const LESSON_ICONS: Record<string, string> = {
   'm4-iso': '<path d="M12 3 4 8v8l8 5 8-5V8l-8-5z"/><path d="M4 8l8 4 8-4M12 12v9"/>',
 };
 
+const SUN_SVG = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
+const MOON_SVG = `<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
 const STARBURST_SVG = `<svg viewBox="0 0 40 40" width="38" height="38" fill="none" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => {
   const a = i * 30;
   const len = i % 2 === 0 ? 11 : 7.5;
@@ -143,6 +146,9 @@ appEl.innerHTML = `
         </button>
         <button class="rail-btn" id="railResetBtn" title="Reset lesson parameters" aria-label="Reset">
           <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <button class="rail-btn" id="railThemeBtn" title="Toggle dark theme" aria-label="Toggle dark theme">
+          ${MOON_SVG}
         </button>
         <button class="rail-btn" id="railExportBtn" title="Export 2D SVG" aria-label="Export SVG">
           <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
@@ -171,6 +177,9 @@ appEl.innerHTML = `
         <button class="circle-icon-btn sm" id="mobResetBtn" title="Reset lesson" aria-label="Reset">
           <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
         </button>
+        <button class="circle-icon-btn sm" id="mobThemeBtn" title="Toggle dark theme" aria-label="Toggle dark theme">
+          ${MOON_SVG}
+        </button>
         <button class="circle-icon-btn sm" id="mobExportBtn" title="Export SVG" aria-label="Export SVG">
           <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
         </button>
@@ -190,6 +199,9 @@ appEl.innerHTML = `
       <button class="cq-trigger-btn desktop-only" id="headerCustomBtn" title="Paste any GMEST103 question to visualize">
         <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z"/></svg>
         <span>Custom Q</span>
+      </button>
+      <button class="circle-icon-btn desktop-only" id="headerThemeBtn" title="Toggle dark theme" aria-label="Toggle dark theme">
+        ${MOON_SVG}
       </button>
       <button class="circle-icon-btn desktop-only" id="headerGridBtn" title="Toggle grid paper" aria-label="Toggle grid">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
@@ -1541,6 +1553,46 @@ if (requestedLesson && LESSONS.some((l) => l.id === requestedLesson)) {
   else if (initLesson.mode === 'section' || initLesson.mode === 'development') Object.assign(state.section, initLesson.defaults);
   else if (initLesson.mode === 'isometric') Object.assign(state.iso, initLesson.defaults);
 }
+
+// Theme Toggle (Light / Dark) with localStorage persistence
+const THEME_STORAGE_KEY = 'lg_theme';
+function getInitialTheme(): 'light' | 'dark' {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+let currentTheme: 'light' | 'dark' = getInitialTheme();
+
+function applyTheme(theme: 'light' | 'dark', persist = true): void {
+  currentTheme = theme;
+  document.documentElement.dataset.theme = theme;
+  document.getElementById('metaThemeColor')?.setAttribute('content', theme === 'dark' ? '#111412' : '#587162');
+  const icon = theme === 'dark' ? SUN_SVG : MOON_SVG;
+  const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  for (const id of ['headerThemeBtn', 'railThemeBtn', 'mobThemeBtn']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.innerHTML = icon;
+    el.setAttribute('title', label);
+    el.setAttribute('aria-label', label);
+    el.classList.toggle('active', theme === 'dark');
+  }
+  viewport.setTheme(theme);
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+const toggleTheme = () => applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+document.getElementById('headerThemeBtn')?.addEventListener('click', toggleTheme);
+document.getElementById('railThemeBtn')?.addEventListener('click', toggleTheme);
+document.getElementById('mobThemeBtn')?.addEventListener('click', toggleTheme);
+applyTheme(currentTheme, false);
 
 // Boot directly on requested lesson (or Module 2 Solids default)
 const bootStart = performance.now();

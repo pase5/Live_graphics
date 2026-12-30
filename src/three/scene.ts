@@ -34,6 +34,8 @@ export class GraphicsViewport {
 
   private unfoldProgress = 0; // 0 = 3D space, 1 = fully unfolded onto flat sheet
   private showProfilePlane = false;
+  private isDark = false;
+  private lastPlanesArgs: [boolean, number, boolean] = [false, 62, false];
   private upperCutGroup: THREE.Group | null = null;
   private cutLiftOffset = 0;
   private needsRender = true;
@@ -275,7 +277,27 @@ export class GraphicsViewport {
     return sprite;
   }
 
+  public setTheme(theme: 'light' | 'dark'): void {
+    this.isDark = theme === 'dark';
+    this.scene.background = new THREE.Color(this.isDark ? '#131715' : '#f2f3ef');
+    const [inc, ppX, ext] = this.lastPlanesArgs;
+    this.buildReferencePlanes(inc, ppX, ext);
+    // Keep solid dark wireframe edges crisp against both backgrounds
+    const fromHex = this.isDark ? '#1f2622' : '#d8e2dc';
+    const toHex = this.isDark ? '#d8e2dc' : '#1f2622';
+    this.modelGroup.traverse((obj) => {
+      if (obj instanceof THREE.LineSegments || obj instanceof THREE.Line) {
+        const mat = obj.material as THREE.LineBasicMaterial;
+        if (mat?.color && `#${mat.color.getHexString()}` === fromHex) {
+          mat.color.set(toHex);
+        }
+      }
+    });
+    this.needsRender = true;
+  }
+
   private buildReferencePlanes(includeProfile: boolean, ppX: number, extendAllQuadrants: boolean): void {
+    this.lastPlanesArgs = [includeProfile, ppX, extendAllQuadrants];
     this.clearGroup(this.planesGroup);
     // Remove only plane meshes from hpPivot/ppPivot, preserve drawing groups
     const removeNonDrawing = (pivot: THREE.Group, keep: THREE.Group) => {
@@ -305,12 +327,18 @@ export class GraphicsViewport {
     const h = 92;
     const d = 92;
 
+    const vpColor = this.isDark ? '#6ba5b5' : '#2d5864';
+    const hpColor = this.isDark ? '#85a492' : '#587162';
+    const xyColor = this.isDark ? '#e6ebe7' : '#181a1b';
+    const gridMajor = this.isDark ? '#4a6355' : '#748c7e';
+    const gridMinor = this.isDark ? '#232a26' : '#d6d9d2';
+
     // Vertical Plane (VP) at z_three = 0 (EG y = 0)
     const vpGeo = new THREE.PlaneGeometry(w, extendAllQuadrants ? h * 2 : h);
     const vpMat = new THREE.MeshBasicMaterial({
-      color: '#2d5864',
+      color: vpColor,
       transparent: true,
-      opacity: 0.08,
+      opacity: this.isDark ? 0.1 : 0.08,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -320,21 +348,21 @@ export class GraphicsViewport {
 
     const vpBorder = new THREE.LineSegments(
       new THREE.EdgesGeometry(vpGeo),
-      new THREE.LineBasicMaterial({ color: '#2d5864', transparent: true, opacity: 0.36 }),
+      new THREE.LineBasicMaterial({ color: vpColor, transparent: true, opacity: this.isDark ? 0.45 : 0.36 }),
     );
     vpBorder.position.copy(vpMesh.position);
     this.planesGroup.add(vpBorder);
 
-    const vpLbl = this.makeTextSprite('VP', '#2d5864', 7.5);
+    const vpLbl = this.makeTextSprite('VP', vpColor, 7.5);
     vpLbl.position.set(-w / 2 + 12, h - 9, 0.5);
     this.planesGroup.add(vpLbl);
 
     // Horizontal Plane (HP) attached to hpPivot so it hinges cleanly around XY!
     const hpGeo = new THREE.PlaneGeometry(w, extendAllQuadrants ? d * 2 : d);
     const hpMat = new THREE.MeshBasicMaterial({
-      color: '#587162',
+      color: hpColor,
       transparent: true,
-      opacity: 0.1,
+      opacity: this.isDark ? 0.11 : 0.1,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -345,19 +373,19 @@ export class GraphicsViewport {
 
     const hpBorder = new THREE.LineSegments(
       new THREE.EdgesGeometry(hpGeo),
-      new THREE.LineBasicMaterial({ color: '#587162', transparent: true, opacity: 0.4 }),
+      new THREE.LineBasicMaterial({ color: hpColor, transparent: true, opacity: this.isDark ? 0.48 : 0.4 }),
     );
     hpBorder.rotation.x = -Math.PI / 2;
     hpBorder.position.copy(hpMesh.position);
     this.hpPivot.add(hpBorder);
 
     // Subtle grid on front half of HP
-    const gridHelper = new THREE.GridHelper(d, 10, '#748c7e', '#d6d9d2');
+    const gridHelper = new THREE.GridHelper(d, 10, gridMajor, gridMinor);
     gridHelper.scale.set(w / d, 1, 1);
     gridHelper.position.set(0, 0.05, d / 2);
     this.hpPivot.add(gridHelper);
 
-    const hpLbl = this.makeTextSprite('HP', '#455b4e', 7.5);
+    const hpLbl = this.makeTextSprite('HP', this.isDark ? '#a6c3b1' : '#455b4e', 7.5);
     hpLbl.position.set(-w / 2 + 12, 0.6, d - 9);
     this.hpPivot.add(hpLbl);
 
@@ -366,11 +394,11 @@ export class GraphicsViewport {
       new THREE.Vector3(-w / 2 - 4, 0, 0),
       new THREE.Vector3(w / 2 + 4, 0, 0),
     ]);
-    this.planesGroup.add(new THREE.Line(xyGeo, new THREE.LineBasicMaterial({ color: '#181a1b' })));
+    this.planesGroup.add(new THREE.Line(xyGeo, new THREE.LineBasicMaterial({ color: xyColor })));
 
-    const xLbl = this.makeTextSprite('X', '#181a1b', 7);
+    const xLbl = this.makeTextSprite('X', xyColor, 7);
     xLbl.position.set(-w / 2 - 10, 0, 0);
-    const yLbl = this.makeTextSprite('Y', '#181a1b', 7);
+    const yLbl = this.makeTextSprite('Y', xyColor, 7);
     yLbl.position.set(w / 2 + 10, 0, 0);
     this.planesGroup.add(xLbl, yLbl);
 
