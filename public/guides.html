@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Engineering Graphics KTU Study Guides (GMEST103 / EST 110) — Live graphics</title>
+    <meta name="description" content="Concise Engineering Graphics KTU study guides covering GMEST103 (2024 scheme) & EST 110: points, lines & traces, solids inclined to both planes, AIP/AVP sections, surface development, and isometric projection." />
+    <link rel="canonical" href="https://graph.pranavs.online/guides.html" />
+    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./pages.css" />
+    <script>try{if(localStorage.getItem('lg_theme')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+  </head>
+  <body>
+    <div class="wrap">
+      <nav class="site-nav" aria-label="Primary">
+        <a class="brand" href="./"><span class="brand-dot"></span>Live graphics</a>
+        <div class="nav-links">
+          <a class="active" href="./guides.html">Guides</a>
+          <a href="./about.html">About</a>
+          <a href="./contact.html">Contact</a>
+          <a class="cta-btn" href="./">Open 3D Solver →</a>
+        </div>
+      </nav>
+
+      <header class="card">
+        <h1>Engineering Graphics KTU Study Guides</h1>
+        <p class="muted">Quick-revision notes, formulas, First-Angle Projection conventions, and BIS IS:10714 drafting rules for <strong>KTU GMEST103 (2024 scheme)</strong>, <strong>EST 110</strong>, N.D. Bhatt, and K.C. John exams.</p>
+      </header>
+
+      <section class="card" id="module-1">
+        <h2>Module 1 — Projection of Points &amp; Straight Lines</h2>
+        <p>Every orthographic drawing in KTU Engineering Graphics uses <strong>First-Angle Projection</strong>: the object sits in the 1st quadrant (above HP, in front of VP). When HP rotates 90° clockwise about the reference line <code>XY</code>, the Front View stays above <code>XY</code> and the Top View falls below <code>XY</code>.</p>
+        <table>
+          <thead>
+            <tr><th>Quadrant</th><th>Position</th><th>Front View (z)</th><th>Top View (y)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1st Quadrant</td><td>Above HP, In front of VP</td><td>Above XY</td><td>Below XY</td></tr>
+            <tr><td>2nd Quadrant</td><td>Above HP, Behind VP</td><td>Above XY</td><td>Above XY</td></tr>
+            <tr><td>3rd Quadrant</td><td>Below HP, Behind VP</td><td>Below XY</td><td>Above XY</td></tr>
+            <tr><td>4th Quadrant</td><td>Below HP, In front of VP</td><td>Below XY</td><td>Below XY</td></tr>
+          </tbody>
+        </table>
+        <h3>Rotating-Line Formulas (Lines Inclined to Both Planes)</h3>
+        <ul>
+          <li><code>TVL = TL × cos(θ)</code> where <code>θ</code> is the true inclination with HP.</li>
+          <li><code>FVL = TL × cos(φ)</code> where <code>φ</code> is the true inclination with VP.</li>
+          <li>Apparent angles: <code>sin(α) = (TL × sin(θ)) / FVL</code> and <code>sin(β) = (TL × sin(φ)) / TVL</code>.</li>
+          <li><strong>Horizontal Trace (HT):</strong> extend Front View <code>a′b′</code> to hit <code>XY</code> at <code>h</code>, drop vertically to meet extended Top View <code>ab</code> at <code>HT</code>.</li>
+          <li><strong>Vertical Trace (VT):</strong> extend Top View <code>ab</code> to hit <code>XY</code> at <code>v</code>, project vertically to meet extended Front View <code>a′b′</code> at <code>VT</code>.</li>
+        </ul>
+        <div class="callout"><strong>Worked Example:</strong> Line AB with <code>TL = 75 mm</code>, <code>θ = 30°</code>, <code>φ = 45°</code> gives <code>FVL = 53.03 mm</code>, <code>TVL = 64.95 mm</code>, <code>α = 45.0°</code>, and <code>β = 54.74°</code>.</div>
+        <a class="try-link" href="./?lesson=m1-points">Practice Points in 3D →</a> &nbsp;·&nbsp;
+        <a class="try-link" href="./?lesson=m1-lines">Practice Lines &amp; Traces in 3D →</a>
+      </section>
+
+      <section class="card" id="module-2">
+        <h2>Module 2 — Projections of Solids (3-Stage Method)</h2>
+        <p>Prisms, pyramids, cylinders, and cones inclined to both HP and VP are always solved in three sequential rigid-body stages:</p>
+        <ol>
+          <li><strong>Stage 1 (Simple Position):</strong> Place the solid upright with its axis perpendicular to HP. Align the base carefully — for edge-resting even-sided polygons, two opposite vertices sit on the tilt hinge so an entire edge touches HP.</li>
+          <li><strong>Stage 2 (Axis Inclination to HP):</strong> Tilt the Front View about the resting corner/edge so the axis makes true angle <code>θ</code> with <code>XY</code>. Project downward to obtain the reduced Top View.</li>
+          <li><strong>Stage 3 (Inclination to VP):</strong> Rotate the Top View. If the prompt specifies a <em>resting base edge</em> angle to VP, that angle appears directly in Top View (<code>β = 90° − edgeAngle</code>). Only when the prompt specifies the <em>true inclination φ of the axis to VP</em> do you apply the locus formula: <code>β = arcsin(sin(φ) / cos(θ))</code>.</li>
+        </ol>
+        <div class="callout sand"><strong>Exam Trap:</strong> In First-Angle Projection, distance <em>below</em> XY is distance <em>in front of</em> VP. When a question says <em>"apex / top base closer to VP"</em>, orient the apex or top face upward toward the <code>XY</code> line in the Top View.</div>
+        <a class="try-link" href="./?lesson=m2-solids">Explore Solids in 3D →</a>
+      </section>
+
+      <section class="card" id="module-3">
+        <h2>Module 3 — Sections of Solids &amp; Surface Development</h2>
+        <p>Always represent a cutting plane with a <strong>BIS Type H</strong> chain-thin line featuring thick end-ticks.</p>
+        <ul>
+          <li><strong>AIP (Auxiliary Inclined Plane, ⊥ VP, inclined θ to HP):</strong> Drawn as <code>VT</code> in the Front View. Hatch the sectional Top View. Project perpendicularly from <code>VT</code> onto an auxiliary line <code>X₁Y₁</code> to draw the True Shape.</li>
+          <li><strong>AVP (Auxiliary Vertical Plane, ⊥ HP, inclined θ to VP):</strong> Drawn as <code>HT</code> in the Top View at an exact <em>perpendicular</em> distance <code>d</code> from the axis (tangent to a circle of radius <code>d</code>). Hatch the sectional Front View.</li>
+        </ul>
+        <h3>Conic Sections — Cone + AVP</h3>
+        <ul>
+          <li><code>|d| = 0</code> (through the apex): <strong>Isosceles Triangle</strong>.</li>
+          <li><code>0 &lt; |d| &lt; R</code>: <strong>Hyperbola</strong> with base chord <code>2√(R² − d²)</code> and height <code>H(1 − d/R)</code>.</li>
+        </ul>
+        <h3>Surface Development Formulas (12 Equal Divisions)</h3>
+        <ul>
+          <li><strong>Prisms &amp; Cylinders (Parallel-Line Method):</strong> Total width equals base perimeter (<code>n × a</code> or <code>π × D</code>).</li>
+          <li><strong>Pyramids &amp; Cones (Radial-Line Method):</strong> True slant length <code>L = √(R² + H²)</code> and cone sector angle <code>Φ = (R / L) × 360°</code>.</li>
+        </ul>
+        <div class="callout"><strong>Benchmark:</strong> A cone of <code>Ø = 50 mm</code>, <code>H = 70 mm</code> has true slant length <code>L = 74.33 mm</code> and exact sector angle <code>Φ = 121.1°</code>.</div>
+        <a class="try-link" href="./?lesson=m3-sections">Open Sections in 3D →</a> &nbsp;·&nbsp;
+        <a class="try-link" href="./?lesson=m3-dev">Open Surface Development →</a>
+      </section>
+
+      <section class="card" id="module-4">
+        <h2>Module 4 — Isometric Projection vs. Isometric View</h2>
+        <p>The three isometric axes are spaced <strong>120° apart</strong> (30° left, 30° right, vertical up). Pay close attention to the wording in KTU exams:</p>
+        <table>
+          <thead>
+            <tr><th>Term</th><th>Edge / Height Scale</th><th>Sphere Radius</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Isometric Projection</strong></td><td><code>√(2/3) ≈ 0.8165</code> (Isometric Scale)</td><td><strong>True unscaled radius R</strong></td></tr>
+            <tr><td><strong>Isometric View</strong></td><td><code>1.0000</code> (True dimensions)</td><td><strong>True unscaled radius R</strong></td></tr>
+          </tbody>
+        </table>
+        <div class="callout sand"><strong>Classic Trap:</strong> Even in Isometric Projection, the <em>center height</em> of a sphere resting on a prism is foreshortened by <code>0.8165</code>, while the sphere's circular outline is <strong>always</strong> drawn with its true radius <code>R</code>.</div>
+        <a class="try-link" href="./?lesson=m4-iso">Open Isometric Studio →</a>
+      </section>
+
+      <section class="card" id="bis">
+        <h2>BIS IS:10714 Line Hierarchy &amp; Priority</h2>
+        <p>When two edges coincide in a 2D orthographic view, always draw the higher-priority line:</p>
+        <p><strong>Type A</strong> (visible thick continuous) &gt; <strong>Type E/F</strong> (hidden dashed) &gt; <strong>Type H</strong> (cutting plane chain with thick ends) &gt; <strong>Type G</strong> (axis chain-thin) &gt; <strong>Type B</strong> (projectors, dimensions, hatching).</p>
+      </section>
+
+      <footer class="page-footer">
+        <a href="./">Live graphics</a>
+        <span>·</span>
+        <a href="./guides.html">Guides</a>
+        <span>·</span>
+        <a href="./about.html">About</a>
+        <span>·</span>
+        <a href="./privacy.html">Privacy</a>
+        <span>·</span>
+        <a href="./terms.html">Terms</a>
+        <span>·</span>
+        <a href="./contact.html">Contact</a>
+        <span>·</span>
+        <span>Made by <strong>Pranav S</strong></span>
+      </footer>
+    </div>
+  </body>
+</html>

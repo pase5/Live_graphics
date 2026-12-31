@@ -1,0 +1,3 @@
+# Google AdSense Authorized Digital Sellers (ads.txt)
+# After AdSense approves your site, uncomment the line below and replace pub-XXXXXXXXXXXXXXXX with your real Publisher ID:
+# google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0

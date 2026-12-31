@@ -1,0 +1,233 @@
+:root {
+  --bg: #ecece6;
+  --surface: #ffffff;
+  --surface-soft: #f5f5f1;
+  --border: rgba(24, 26, 27, 0.08);
+  --text: #181a1b;
+  --text-muted: #5d6460;
+  --sage: #587162;
+  --sage-dark: #455b4e;
+  --sage-soft: #edf2ee;
+  --sand-soft: #f3ede2;
+  --sand: #8a6537;
+  --shadow: 0 6px 24px rgba(24, 34, 28, 0.05);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111412;
+  --surface: #181c1a;
+  --surface-soft: #202623;
+  --border: rgba(232, 238, 234, 0.12);
+  --text: #eef2ef;
+  --text-muted: #a3ada7;
+  --sage: #86aa96;
+  --sage-dark: #b4d0bf;
+  --sage-soft: rgba(134, 170, 150, 0.14);
+  --sand-soft: rgba(223, 179, 122, 0.12);
+  --sand: #dfb37a;
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 18px 48px;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 10px 18px;
+  box-shadow: var(--shadow);
+  margin-bottom: 24px;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sage);
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+
+.nav-links a {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.nav-links a:hover,
+.nav-links a.active {
+  color: var(--sage-dark);
+  text-decoration: underline;
+}
+
+.cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #5d7b6a 0%, #3d5447 100%);
+  color: #ffffff !important;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none !important;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow);
+  margin-bottom: 18px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 3.2vw, 30px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 22px 0 8px;
+  font-size: 18px;
+  color: var(--sage-dark);
+}
+
+h2:first-child { margin-top: 0; }
+
+h3 {
+  margin: 14px 0 6px;
+  font-size: 14.5px;
+}
+
+p, li {
+  font-size: 14.5px;
+  color: var(--text);
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.callout {
+  background: var(--sage-soft);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--sage);
+  border-radius: 12px;
+  padding: 12px 15px;
+  margin: 14px 0;
+  font-size: 13.5px;
+}
+
+.callout.sand {
+  background: var(--sand-soft);
+  border-left-color: var(--sand);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13.5px;
+}
+
+th, td {
+  text-align: left;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--surface-soft);
+}
+
+code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12.5px;
+  background: var(--surface-soft);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.try-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sage-dark);
+  text-decoration: none;
+}
+
+.try-link:hover { text-decoration: underline; }
+
+.page-footer {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.page-footer a {
+  color: var(--sage-dark);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.page-footer a:hover { text-decoration: underline; }
+
+@media (max-width: 600px) {
+  .card { padding: 18px 18px; }
+  .site-nav { border-radius: 18px; padding: 10px 14px; }
+}

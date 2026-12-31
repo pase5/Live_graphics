@@ -241,6 +241,16 @@ Sign conventions (First-Angle Projection):
     <a href="https://github.com/pase5" target="_blank" rel="noopener noreferrer">GitHub: pase5</a>
     <span class="credits-sep" aria-hidden="true">·</span>
     <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="./guides.html">Guides</a>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="./about.html">About</a>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="./privacy.html">Privacy</a>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="./terms.html">Terms</a>
+    <span class="credits-sep" aria-hidden="true">·</span>
+    <a href="./contact.html">Contact</a>
   </footer>
 
   <div class="buddy-root" id="buddyRoot">
