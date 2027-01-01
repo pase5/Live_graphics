@@ -207,23 +207,44 @@
         left: max(14px, env(safe-area-inset-left));
         right: max(14px, env(safe-area-inset-right));
         display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        font-size: 11px;
+        color: rgba(236, 236, 230, 0.82);
+        text-align: center;
+      }
+      .lg-loader-logos {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+      }
+      .lg-loader-meta {
+        display: flex;
         align-items: center;
         justify-content: center;
         flex-wrap: wrap;
-        gap: 6px 10px;
-        font-family: 'Inter', system-ui, -apple-system, sans-serif;
-        font-size: 10.5px;
-        color: rgba(236, 236, 230, 0.68);
+        gap: 4px 10px;
       }
       @media (max-height: 460px) {
         .lg-cube-spinner { scale: 0.78; }
-        .lg-loader-footer { bottom: max(10px, env(safe-area-inset-bottom)); font-size: 9.5px; gap: 4px 8px; }
+        .lg-loader-footer { bottom: max(10px, env(safe-area-inset-bottom)); font-size: 9.5px; gap: 5px; }
+        .lg-loader-logos img { height: 15px !important; }
       }
-      .lg-loader-footer img {
-        height: 12px;
+      .lg-loader-footer img.lg-pase-logo {
+        height: 18px;
         width: auto;
         display: block;
-        opacity: 0.92;
+        opacity: 0.96;
+      }
+      .lg-loader-footer img.lg-foss-logo {
+        height: 20px;
+        width: auto;
+        display: block;
+        opacity: 0.96;
       }
       .lg-loader-footer strong {
         color: #f4f4ef;
@@ -248,9 +269,9 @@
         align-items: center;
       }
     </style>
-    <script type="module" crossorigin src="./assets/index-BtwnqDZS.js"></script>
+    <script type="module" crossorigin src="./assets/index-DwShj6Ex.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-DOpkAkZY.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-B_t40V8v.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-BI6m5gat.css">
   </head>
   <body>
     <div id="app-loader" role="status" aria-live="polite" aria-label="Loading Live graphics">
@@ -267,16 +288,21 @@
         <div></div>
       </div>
       <div class="lg-loader-footer" aria-label="Credits">
-        <a class="lg-logo-link" href="https://pranavs.online" target="_blank" rel="noopener noreferrer" title="pase — Pranav S">
-          <img src="./assets/logo-LaGJsLSl.svg" alt="pase logo" width="38" height="13" />
-        </a>
-        <span>Made by <strong>Pranav S</strong></span>
-        <span class="lg-sep" aria-hidden="true">·</span>
-        <a href="https://pranavs.online" target="_blank" rel="noopener noreferrer">pranavs.online</a>
-        <span class="lg-sep" aria-hidden="true">·</span>
-        <a href="https://github.com/pase5" target="_blank" rel="noopener noreferrer">GitHub: pase5</a>
-        <span class="lg-sep" aria-hidden="true">·</span>
-        <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+        <div class="lg-loader-logos">
+          <a class="lg-logo-link" href="https://pranavs.online" target="_blank" rel="noopener noreferrer" title="pase — Pranav S">
+            <img class="lg-pase-logo" src="./assets/logo-LaGJsLSl.svg" alt="pase logo" width="54" height="18" />
+          </a>
+          <img class="lg-foss-logo" src="./foss-logo.png" alt="FOSS logo" width="46" height="20" />
+        </div>
+        <div class="lg-loader-meta">
+          <span>Made by <strong>Pranav S</strong></span>
+          <span class="lg-sep" aria-hidden="true">·</span>
+          <a href="https://pranavs.online" target="_blank" rel="noopener noreferrer">pranavs.online</a>
+          <span class="lg-sep" aria-hidden="true">·</span>
+          <a href="https://github.com/pase5" target="_blank" rel="noopener noreferrer">GitHub: pase5</a>
+          <span class="lg-sep" aria-hidden="true">·</span>
+          <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+        </div>
       </div>
     </div>
     <div id="app"></div>

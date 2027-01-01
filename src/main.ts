@@ -287,26 +287,34 @@ appEl.innerHTML = `
   </main>
 
   <footer class="credits-bar" aria-label="Credits">
-    <a class="credits-logo-badge" href="https://pranavs.online" target="_blank" rel="noopener noreferrer" title="pase — Pranav S">
-      <img src="./logo.svg" alt="pase logo" width="38" height="13" />
-    </a>
-    <span class="credits-author">Made by <strong>Pranav S</strong></span>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="https://pranavs.online" target="_blank" rel="noopener noreferrer">pranavs.online</a>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="https://github.com/pase5" target="_blank" rel="noopener noreferrer">GitHub: pase5</a>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="./guides.html">Guides</a>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="./about.html">About</a>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="./privacy.html">Privacy</a>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="./terms.html">Terms</a>
-    <span class="credits-sep" aria-hidden="true">·</span>
-    <a href="./contact.html">Contact</a>
+    <div class="credits-logos">
+      <a class="credits-logo-link" href="https://pranavs.online" target="_blank" rel="noopener noreferrer" title="pase — Pranav S">
+        <img class="credits-logo-pase" src="./logo.svg" alt="pase logo" width="60" height="20" />
+      </a>
+      <span class="credits-logo-link" title="FOSS">
+        <img class="credits-logo-foss" src="./foss-logo.png" alt="FOSS logo" width="52" height="22" />
+      </span>
+    </div>
+    <div class="credits-meta">
+      <span class="credits-author">Made by <strong>Pranav S</strong></span>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="https://pranavs.online" target="_blank" rel="noopener noreferrer">pranavs.online</a>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="https://github.com/pase5" target="_blank" rel="noopener noreferrer">GitHub: pase5</a>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="https://www.linkedin.com/in/pranavs5/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+    </div>
+    <nav class="credits-links" aria-label="Resources and policies">
+      <a href="./guides.html">Guides</a>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="./about.html">About</a>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="./privacy.html">Privacy</a>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="./terms.html">Terms</a>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="./contact.html">Contact</a>
+    </nav>
   </footer>
 
   <div class="buddy-root" id="buddyRoot">

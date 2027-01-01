@@ -915,57 +915,102 @@ select {
 .credits-bar {
   grid-area: footer;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 5px 9px;
-  padding: 2px 10px 0;
-  font-size: 10.5px;
+  gap: 6px;
+  padding: 10px 12px 4px;
+  font-size: 11px;
   color: var(--text-muted);
+  text-align: center;
 }
-.credits-logo-badge {
+.credits-logos {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #1f2622;
-  padding: 3px 8px;
+  gap: 22px;
+  margin-bottom: 6px;
+  padding: 5px 14px;
   border-radius: 999px;
-  box-shadow: 0 2px 6px rgba(24, 34, 28, 0.14);
-  transition: transform 0.14s ease, opacity 0.14s ease;
+  background: #1d2320;
+  box-shadow: 0 2px 8px rgba(24, 34, 28, 0.14);
 }
-.credits-logo-badge:hover {
+.credits-logo-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+a.credits-logo-link:hover {
   transform: translateY(-1px);
-  opacity: 0.92;
+  opacity: 0.9;
 }
-.credits-logo-badge img {
-  height: 12px;
+.credits-logo-pase {
+  height: 18px;
   width: auto;
   display: block;
 }
+.credits-logo-foss {
+  height: 20px;
+  width: auto;
+  display: block;
+}
+.credits-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  font-size: 11px;
+  line-height: 1.3;
+}
 .credits-author strong {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 700;
 }
 .credits-sep {
-  color: #c2c5be;
+  color: #b7bcb6;
 }
-.credits-bar > a:not(.credits-logo-badge) {
+.credits-meta a {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 500;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px;
+  opacity: 0.88;
+  transition: opacity 0.14s ease, color 0.14s ease;
+}
+.credits-meta a:hover {
+  opacity: 1;
+  color: var(--sage-dark);
+  text-decoration: underline;
+}
+.credits-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 10px;
+  opacity: 0.78;
+}
+.credits-links a {
   color: var(--sage-dark);
   text-decoration: none;
   font-weight: 600;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
+  font-size: 9.8px;
 }
-.credits-bar > a:not(.credits-logo-badge):hover {
+.credits-links a:hover {
   text-decoration: underline;
-  color: var(--charcoal);
+  color: var(--text);
 }
 
 /* ── Floating Study Buddy Coach Widget ── */
 .buddy-root {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
-  bottom: max(36px, calc(env(safe-area-inset-bottom) + 28px));
+  bottom: max(62px, calc(env(safe-area-inset-bottom) + 52px));
   z-index: 150;
   display: flex;
   flex-direction: column;
@@ -1960,17 +2005,19 @@ select {
   }
   .credits-bar {
     font-size: 10px;
-    gap: 3px 7px;
+    gap: 4px;
+    padding: 4px 8px 2px;
   }
-  .credits-bar > a:not(.credits-logo-badge) {
-    font-size: 9.5px;
+  .credits-logos {
+    gap: 16px;
+    margin-bottom: 4px;
+    padding: 4px 11px;
   }
-  .credits-logo-badge {
-    padding: 2px 7px;
-  }
-  .credits-logo-badge img {
-    height: 11px;
-  }
+  .credits-logo-pase { height: 15px; }
+  .credits-logo-foss { height: 17px; }
+  .credits-meta { font-size: 10px; gap: 2px 7px; }
+  .credits-meta a { font-size: 10px; }
+  .credits-links a { font-size: 9.2px; }
 }
 
 /* ── Very Small Phones (≤ 400px) ── */
@@ -2302,9 +2349,22 @@ html[data-theme="dark"] .buddy-chat-input:focus {
 html[data-theme="dark"] .buddy-chat-input::placeholder {
   color: #7d8982;
 }
-html[data-theme="dark"] .credits-logo-badge {
-  background: #242b27;
-  border: 1px solid rgba(232, 238, 234, 0.14);
+html[data-theme="dark"] .credits-logos {
+  background: transparent;
+  box-shadow: none;
+  padding: 2px 0;
+}
+html[data-theme="dark"] .credits-meta a {
+  color: #e4eae6;
+}
+html[data-theme="dark"] .credits-meta a:hover {
+  color: #ffffff;
+}
+html[data-theme="dark"] .credits-links a {
+  color: #9eb8a8;
+}
+html[data-theme="dark"] .credits-links a:hover {
+  color: #eef2ef;
 }
 html[data-theme="dark"] .rail-avatar {
   background: #242b27;
