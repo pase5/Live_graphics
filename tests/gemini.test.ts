@@ -93,16 +93,19 @@ test('Gemini direct BYOK mode skips thought parts and validates ISO-8859-1 heade
   assert.equal(res.pointParams?.z, -25);
 });
 
-test('Gemini direct mode retries fallback Gemini model on HTTP 429', async () => {
+test('Gemini direct mode retries transient 429/503 once on same model then falls back', async () => {
   const attempted: string[] = [];
   const retryFetch = (async (url: string | URL | Request) => {
     attempted.push(String(url));
     if (attempted.length === 1) {
+      return new Response('overloaded', { status: 503 });
+    }
+    if (attempted.length === 2) {
       return new Response('rate-limited', { status: 429 });
     }
     return new Response(
       JSON.stringify({
-        modelVersion: 'gemini-3.8-flash',
+        modelVersion: 'gemini-flash-lite-latest',
         candidates: [
           {
             content: {
@@ -117,12 +120,14 @@ test('Gemini direct mode retries fallback Gemini model on HTTP 429', async () =>
 
   const res = await analyzeCustomQuestion('Point P is 15 mm above HP and 20 mm behind VP', {
     apiKey: 'AIza-mock-key',
+    retryDelayMs: 0,
     fetchImpl: retryFetch,
   });
   assert.equal(res.source, 'gemini');
-  assert.equal(attempted.length, 2);
+  assert.equal(attempted.length, 3);
   assert.ok(attempted[0].includes('gemini-3.1-flash-lite'));
-  assert.ok(attempted[1].includes('gemini-flash-lite-latest'));
+  assert.ok(attempted[1].includes('gemini-3.1-flash-lite')); // retried same model once
+  assert.ok(attempted[2].includes('gemini-flash-lite-latest')); // then switched to fallback
   assert.equal(res.pointParams?.y, -20);
   assert.equal(res.pointParams?.z, 15);
 });

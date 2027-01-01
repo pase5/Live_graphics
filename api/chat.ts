@@ -165,81 +165,97 @@ export default async function handler(req: IncomingReq, res: ServerRes): Promise
 
   let lastStatus = 502;
   let lastError = 'Gemini chat request failed.';
+  let sawTransient = false;
 
   for (const model of candidates) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    try {
-      const endpoint = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
-      const upstream = await fetch(endpoint, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemText }],
+      try {
+        const endpoint = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
+        const upstream = await fetch(endpoint, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
           },
-          contents,
-          generationConfig: {
-            temperature: 0.45,
-            maxOutputTokens: 450,
-          },
-        }),
-      });
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemText }],
+            },
+            contents,
+            generationConfig: {
+              temperature: 0.45,
+              maxOutputTokens: 450,
+            },
+          }),
+        });
 
-      if (!upstream.ok) {
-        let detail = '';
-        try {
-          const text = (await upstream.text()).trim();
-          if (text) detail = `: ${text.slice(0, 200)}`;
-        } catch {
-          // Ignore body read error
+        if (!upstream.ok) {
+          let detail = '';
+          try {
+            const text = (await upstream.text()).trim();
+            if (text) detail = `: ${text.slice(0, 200)}`;
+          } catch {
+            // Ignore body read error
+          }
+          lastStatus = upstream.status;
+          lastError = `Gemini HTTP ${upstream.status}${detail}`;
+          const isAuthError =
+            upstream.status === 401 ||
+            upstream.status === 403 ||
+            (upstream.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detail));
+          if (isAuthError) {
+            sendJson(res, upstream.status, { error: lastError });
+            return;
+          }
+          if (upstream.status === 503 || upstream.status === 429) {
+            sawTransient = true;
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 800));
+              continue;
+            }
+          }
+          break;
         }
-        lastStatus = upstream.status;
-        lastError = `Gemini HTTP ${upstream.status}${detail}`;
-        const isAuthError =
-          upstream.status === 401 ||
-          upstream.status === 403 ||
-          (upstream.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detail));
-        if (isAuthError) {
-          sendJson(res, upstream.status, { error: lastError });
-          return;
+
+        const json = (await upstream.json()) as GeminiResponseBody;
+        const parts = json.candidates?.[0]?.content?.parts ?? [];
+        const reply = parts
+          .filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('\n')
+          .trim();
+
+        if (!reply) {
+          lastStatus = 502;
+          lastError = 'Mew received an empty reply from Gemini.';
+          break;
         }
-        continue;
-      }
 
-      const json = (await upstream.json()) as GeminiResponseBody;
-      const parts = json.candidates?.[0]?.content?.parts ?? [];
-      const reply = parts
-        .filter((p) => !p.thought && typeof p.text === 'string')
-        .map((p) => p.text)
-        .join('\n')
-        .trim();
-
-      if (!reply) {
-        lastStatus = 502;
-        lastError = 'Mew received an empty reply from Gemini.';
-        continue;
+        sendJson(res, 200, { reply, model: json.modelVersion || model });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          sawTransient = true;
+          lastStatus = 504;
+          lastError = `Mew (${model}) timed out.`;
+        } else {
+          lastStatus = 502;
+          lastError = err instanceof Error ? err.message : 'Gemini chat request failed.';
+        }
+        break;
+      } finally {
+        clearTimeout(timer);
       }
-
-      sendJson(res, 200, { reply, model: json.modelVersion || model });
-      return;
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        lastStatus = 504;
-        lastError = `Mew (${model}) timed out.`;
-      } else {
-        lastStatus = 502;
-        lastError = err instanceof Error ? err.message : 'Gemini chat request failed.';
-      }
-    } finally {
-      clearTimeout(timer);
     }
   }
 
-  sendJson(res, lastStatus, { error: lastError });
+  sendJson(res, lastStatus, {
+    error: sawTransient
+      ? 'Mew is temporarily busy — please try again in a few seconds.'
+      : lastError,
+  });
 }

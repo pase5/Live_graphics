@@ -44,6 +44,7 @@ export interface GeminiConfig {
   model?: string;
   proxyUrl?: string;
   timeoutMs?: number;
+  retryDelayMs?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -590,94 +591,111 @@ export async function analyzeCustomQuestion(
   }
 
   // Optional BYOK path: call Google Gemini directly with user-supplied API key
+  // Retries transient 503/429 spikes once after a brief delay before switching models.
+  const retryDelayMs = config.retryDelayMs ?? 800;
   const candidates = [primaryModel, ...GEMINI_MODEL_FALLBACKS.filter((m) => m !== primaryModel)];
   let lastError: Error = new Error('Gemini request failed.');
+  let sawTransient = false;
 
   for (const model of candidates) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    try {
-      const endpoint = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
-      const res = await fetchFn(endpoint, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: SYSTEM_PROMPT }],
+      try {
+        const endpoint = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
+        const res = await fetchFn(endpoint, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
           },
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: raw.trim() }],
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: SYSTEM_PROMPT }],
             },
-          ],
-          generationConfig: {
-            temperature: 0,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: raw.trim() }],
+              },
+            ],
+            generationConfig: {
+              temperature: 0,
+              responseMimeType: 'application/json',
+            },
+          }),
+        });
 
-      if (!res.ok) {
-        let detail = '';
-        try {
-          const bodyText = (await res.text()).trim();
-          if (bodyText) detail = `: ${bodyText.slice(0, 220)}`;
-        } catch {
-          // Ignore body read error
+        if (!res.ok) {
+          let detail = '';
+          try {
+            const bodyText = (await res.text()).trim();
+            if (bodyText) detail = `: ${bodyText.slice(0, 220)}`;
+          } catch {
+            // Ignore body read error
+          }
+          const err = new Error(`Gemini HTTP ${res.status}${detail}`);
+          const isAuthError =
+            res.status === 401 ||
+            res.status === 403 ||
+            (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detail));
+          if (isAuthError) {
+            throw Object.assign(err, { fatal: true });
+          }
+          lastError = err;
+          if (res.status === 503 || res.status === 429) {
+            sawTransient = true;
+            if (attempt === 0 && retryDelayMs > 0) {
+              await new Promise((r) => setTimeout(r, retryDelayMs));
+              continue;
+            }
+            if (attempt === 0) continue;
+          }
+          break;
         }
-        const err = new Error(`Gemini HTTP ${res.status}${detail}`);
-        const isAuthError =
-          res.status === 401 ||
-          res.status === 403 ||
-          (res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detail));
-        if (isAuthError) {
-          throw Object.assign(err, { fatal: true });
-        }
-        lastError = err;
-        continue;
-      }
 
-      const json = (await res.json()) as GeminiResponseBody;
-      const parts = json.candidates?.[0]?.content?.parts ?? [];
-      const nonThoughtText = parts
-        .filter((p) => !p.thought && typeof p.text === 'string')
-        .map((p) => p.text)
-        .join('\n')
-        .trim();
-      const content =
-        nonThoughtText ||
-        parts
-          .filter((p) => typeof p.text === 'string')
+        const json = (await res.json()) as GeminiResponseBody;
+        const parts = json.candidates?.[0]?.content?.parts ?? [];
+        const nonThoughtText = parts
+          .filter((p) => !p.thought && typeof p.text === 'string')
           .map((p) => p.text)
           .join('\n')
           .trim();
+        const content =
+          nonThoughtText ||
+          parts
+            .filter((p) => typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('\n')
+            .trim();
 
-      if (!content) {
-        lastError = new Error('Gemini returned an empty response.');
-        continue;
-      }
+        if (!content) {
+          lastError = new Error('Gemini returned an empty response.');
+          break;
+        }
 
-      const payload = extractJsonObject(content);
-      return buildResultFromAI(raw, payload, json.modelVersion || model);
-    } catch (err) {
-      if (err instanceof Error && (err as { fatal?: boolean }).fatal) {
-        throw err;
+        const payload = extractJsonObject(content);
+        return buildResultFromAI(raw, payload, json.modelVersion || model);
+      } catch (err) {
+        if (err instanceof Error && (err as { fatal?: boolean }).fatal) {
+          throw err;
+        }
+        if (err instanceof Error && err.name === 'AbortError') {
+          sawTransient = true;
+          lastError = new Error(`Gemini (${model}) timed out after ${Math.round(timeoutMs / 1000)}s.`);
+        } else {
+          lastError = err instanceof Error ? err : new Error('Gemini request failed.');
+        }
+        break;
+      } finally {
+        clearTimeout(timer);
       }
-      if (err instanceof Error && err.name === 'AbortError') {
-        lastError = new Error(`Gemini (${model}) timed out after ${Math.round(timeoutMs / 1000)}s.`);
-        continue;
-      }
-      lastError = err instanceof Error ? err : new Error('Gemini request failed.');
-    } finally {
-      clearTimeout(timer);
     }
   }
 
-  throw lastError;
+  throw sawTransient
+    ? new Error('AI parser temporarily busy — please try again in a few seconds.')
+    : lastError;
 }

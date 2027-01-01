@@ -318,94 +318,110 @@ export default async function handler(req: IncomingReq, res: ServerRes): Promise
 
   let lastStatus = 502;
   let lastError = 'Gemini request failed.';
+  let sawTransient = false;
 
   for (const model of candidates) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    try {
-      const endpoint = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
-      const upstream = await fetch(endpoint, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: SYSTEM_PROMPT }],
+      try {
+        const endpoint = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
+        const upstream = await fetch(endpoint, {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
           },
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: question }],
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: SYSTEM_PROMPT }],
             },
-          ],
-          generationConfig: {
-            temperature: 0,
-            responseMimeType: 'application/json',
-            responseSchema: RESPONSE_SCHEMA,
-          },
-        }),
-      });
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: question }],
+              },
+            ],
+            generationConfig: {
+              temperature: 0,
+              responseMimeType: 'application/json',
+              responseSchema: RESPONSE_SCHEMA,
+            },
+          }),
+        });
 
-      if (!upstream.ok) {
-        let detail = '';
-        try {
-          const text = (await upstream.text()).trim();
-          if (text) detail = `: ${text.slice(0, 220)}`;
-        } catch {
-          // Ignore body read failure
+        if (!upstream.ok) {
+          let detail = '';
+          try {
+            const text = (await upstream.text()).trim();
+            if (text) detail = `: ${text.slice(0, 220)}`;
+          } catch {
+            // Ignore body read failure
+          }
+          lastStatus = upstream.status;
+          lastError = `Gemini HTTP ${upstream.status}${detail}`;
+          const isAuthError =
+            upstream.status === 401 ||
+            upstream.status === 403 ||
+            (upstream.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detail));
+          if (isAuthError) {
+            sendJson(res, upstream.status, { error: lastError });
+            return;
+          }
+          if (upstream.status === 503 || upstream.status === 429) {
+            sawTransient = true;
+            if (attempt === 0) {
+              await new Promise((r) => setTimeout(r, 800));
+              continue;
+            }
+          }
+          break; // Switch to fallback model
         }
-        lastStatus = upstream.status;
-        lastError = `Gemini HTTP ${upstream.status}${detail}`;
-        const isAuthError =
-          upstream.status === 401 ||
-          upstream.status === 403 ||
-          (upstream.status === 400 && /API_KEY_INVALID|API key not valid/i.test(detail));
-        if (isAuthError) {
-          sendJson(res, upstream.status, { error: lastError });
-          return;
-        }
-        continue;
-      }
 
-      const json = (await upstream.json()) as GeminiResponseBody;
-      const parts = json.candidates?.[0]?.content?.parts ?? [];
-      const nonThoughtText = parts
-        .filter((p) => !p.thought && typeof p.text === 'string')
-        .map((p) => p.text)
-        .join('\n')
-        .trim();
-      const content =
-        nonThoughtText ||
-        parts
-          .filter((p) => typeof p.text === 'string')
+        const json = (await upstream.json()) as GeminiResponseBody;
+        const parts = json.candidates?.[0]?.content?.parts ?? [];
+        const nonThoughtText = parts
+          .filter((p) => !p.thought && typeof p.text === 'string')
           .map((p) => p.text)
           .join('\n')
           .trim();
+        const content =
+          nonThoughtText ||
+          parts
+            .filter((p) => typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('\n')
+            .trim();
 
-      if (!content) {
-        lastStatus = 502;
-        lastError = 'Gemini returned an empty response.';
-        continue;
-      }
+        if (!content) {
+          lastStatus = 502;
+          lastError = 'Gemini returned an empty response.';
+          break;
+        }
 
-      sendJson(res, 200, { content, model: json.modelVersion || model });
-      return;
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        lastStatus = 504;
-        lastError = `Gemini (${model}) timed out.`;
-      } else {
-        lastStatus = 502;
-        lastError = err instanceof Error ? err.message : 'Gemini request failed.';
+        sendJson(res, 200, { content, model: json.modelVersion || model });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          sawTransient = true;
+          lastStatus = 504;
+          lastError = `Gemini (${model}) timed out.`;
+        } else {
+          lastStatus = 502;
+          lastError = err instanceof Error ? err.message : 'Gemini request failed.';
+        }
+        break;
+      } finally {
+        clearTimeout(timer);
       }
-    } finally {
-      clearTimeout(timer);
     }
   }
 
-  sendJson(res, lastStatus, { error: lastError });
+  sendJson(res, lastStatus, {
+    error: sawTransient
+      ? 'AI parser temporarily busy — please try again in a few seconds.'
+      : lastError,
+  });
 }

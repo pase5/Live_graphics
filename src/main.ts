@@ -314,6 +314,8 @@ appEl.innerHTML = `
       <a href="./terms.html">Terms</a>
       <span class="credits-sep" aria-hidden="true">·</span>
       <a href="./contact.html">Contact</a>
+      <span class="credits-sep" aria-hidden="true">·</span>
+      <a href="https://forms.gle/qaE6fCWrcC4H4qxk7" target="_blank" rel="noopener noreferrer" title="Website Issue Report Form">Report Issue</a>
     </nav>
   </footer>
 
